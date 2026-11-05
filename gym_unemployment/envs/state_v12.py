@@ -39,7 +39,7 @@ class Statevector_v12():
         self.lapsia_intercept:float = 5
         self.lapsia_scale:float = 5
         self.toe_scale:float = 14/12
-        self.n_states:int = self.n_empl+self.n_groups+self.n_groups+self.n_empl+self.n_parttime_action+self.n_parttime_action+58+3+4+1
+        self.n_states:int = self.n_empl+self.n_groups+self.n_groups+self.n_empl+58+3+4+1
         #self.update_state_encoding(min_age,max_age,min_retirementage,min_ove_age,timestep)
         self.include_preferencenoise:bool = True # include_preferencenoise
         self.get_paid_wage = get_paid_wage
@@ -73,7 +73,6 @@ class Statevector_v12():
                         puoliso_toe : float,puoliso_toekesto : float,puoliso_tyoura : float,puoliso_time_in_state : float, # 4
                         puoliso_pinkslip : bool,puoliso_ove_paid : float,kansanelake : float,puoliso_kansanelake : float, # 4
                         main_paid_wage : float,spouse_paid_wage : float, # 2
-                        main_pt_action : int, spouse_pt_action : int, # 0
                         main_wage_basis : float,spouse_wage_basis : float, # 2
                         main_life_left: float,spouse_life_left: float, # 2
                         main_until_disab: float,spouse_until_disab: float, # 2
@@ -118,15 +117,8 @@ class Statevector_v12():
         elif puoliso_tila>15:
             print('state_encode error in puoliso_tila '+str(puoliso_tila))
 
-        if main_pt_action>=self.n_parttime_action or main_pt_action<0:
-            print('state_encode error in main_pt_action='+str(main_pt_action))
-        states4=states3+self.n_parttime_action # 50
-        d[states3:states4]=self.ptstate_encoding[main_pt_action]
-            
-        if spouse_pt_action>=self.n_parttime_action or spouse_pt_action<0:
-            print('state_encode error in spouse_pt_action='+str(spouse_pt_action))
-        states5=states4+self.n_parttime_action # 56
-        d[states4:states5]=self.ptstate_encoding[spouse_pt_action]
+        # tuntivalinta ei ole tilassa: se ei vaikuta seuraavaan askeleeseen, ja palkka on mukana erikseen
+        states5=states3
 
         # paikasta 56 alkaen
         if self.log_transform:
@@ -234,15 +226,12 @@ class Statevector_v12():
         states2=states+self.n_groups
         states2b=states2+self.n_groups
         states3=states2b+self.n_empl
-        states4=states3+self.n_parttime_action
-        states5=states4+self.n_parttime_action
+        states5=states3
 
         d[0:states]='main_emp'
         d[states:states2]='main_group'
         d[states2:states2b]='puoliso_group'
         d[states2b:states3]='puoliso_tila'
-        d[states3:states4]='main_pt_action'
-        d[states4:states5]='spouse_pt_action'
         d[states5]='main_pension'
         d[states5+1]='main_old_wage'
         d[states5+4]='main_tyoelake_maksussa'
@@ -344,7 +333,7 @@ class Statevector_v12():
                 int,int,float,bool,bool,bool,bool,bool,int,float,\
                 float,float,float,float,float,float,float,float,float,bool,\
                 bool,float,float,float,float,bool,bool,float,float,float,\
-                float,float,float,float,int,int,float,float,float,float,\
+                float,float,float,float,float,float,float,float,\
                 float,float,float,float,float,float,float,float,float,float,\
                 float,float,float]:
         '''
@@ -366,12 +355,6 @@ class Statevector_v12():
         puoliso_tila:int = self.get_onehot(vec,pos,self.n_empl,'s_emp')
 
         pos += self.n_empl        
-        pt_act:int = self.get_onehot(vec,pos,self.n_parttime_action,'pt1')
-        
-        pos += self.n_parttime_action
-        sp_pt_act:int = self.get_onehot(vec,pos,self.n_parttime_action,'pt2')
-
-        pos += self.n_parttime_action
 
         main_pension:float=vec[pos]*self.pensionscale+self.pensionscale
         main_wage:float=vec[pos+1]*self.wagescale+self.wagescale 
@@ -456,7 +439,7 @@ class Statevector_v12():
                 children_under18,main_unemp_left,main_alkanut_ansiosidonnainen,main_toe58,main_ove_paid,kassanjasen,puoliso,puoliso_tila,puoliso_old_wage,puoliso_pension,\
                 puoliso_wage_reduction,puoliso_tyoelake_maksussa,puoliso_next_wage,puoliso_used_unemp_benefit,puoliso_unemp_benefit_left,puoliso_unemp_after_ra,puoliso_unempwage,puoliso_unempwage_basis,puoliso_alkanut_ansiosidonnainen,puoliso_toe58,\
                 puoliso_toe,puoliso_toekesto,puoliso_tyoura,puoliso_time_in_state,puoliso_pinkslip,puoliso_ove_paid,main_kansanelake,puoliso_kansanelake,main_paid_pension,puoliso_paid_pension,\
-                main_next_wage,main_paid_wage,spouse_paid_wage,pt_act,sp_pt_act,main_basis_wage,spouse_basis_wage,main_life_left,spouse_life_left,main_until_disab,\
+                main_next_wage,main_paid_wage,spouse_paid_wage,main_basis_wage,spouse_basis_wage,main_life_left,spouse_life_left,main_until_disab,\
                 spouse_until_disab,time_to_marriage,time_to_divorce,until_birth,main_until_student,spouse_until_student,main_until_outsider,spouse_until_outsider,\
                 main_karenssia_jaljella,spouse_karenssia_jaljella,main_humancapital,spouse_humancapital
 
@@ -481,11 +464,6 @@ class Statevector_v12():
         retdict['puoliso_tila']:int = self.get_onehot(vec,pos,self.n_empl,'s_emp')
         pos+=self.n_empl
                 
-        retdict['pt_act']:int = self.get_onehot(vec,pos,self.n_parttime_action,'pt1')
-        pos+=self.n_parttime_action
-
-        retdict['sp_pt_act']:int = self.get_onehot(vec,pos,self.n_parttime_action,'pt2')
-        pos+=self.n_parttime_action
 
         retdict['main_pension']:float=vec[pos]*self.pensionscale+self.pensionscale
         retdict['main_wage']:float=vec[pos+1]*self.wagescale+self.wagescale 
@@ -666,7 +644,6 @@ class Statevector_v12():
                 puoliso_toe,puoliso_toekesto,puoliso_tyoura,puoliso_time_in_state,
                 puoliso_pinkslip,puoliso_ove_paid,kansanelake,puoliso_kansanelake,
                 main_paid_wage,spouse_paid_wage,
-                main_pt_action,spouse_pt_action,
                 main_wage_basis,spouse_wage_basis,
                 main_life_left,spouse_life_left,
                 main_until_disab,spouse_until_disab,
@@ -769,7 +746,6 @@ class Statevector_v12():
                                 puoliso_toe,puoliso_toekesto,puoliso_tyoura,puoliso_time_in_state,
                                 puoliso_pinkslip,puoliso_ove_paid,kansanelake,puoliso_kansanelake,
                                 main_paid_wage,spouse_paid_wage,
-                                main_pt_action,spouse_pt_action,
                                 main_wage_basis,spouse_wage_basis,
                                 main_life_left,spouse_life_left,
                                 main_until_disab,spouse_until_disab,
@@ -790,7 +766,7 @@ class Statevector_v12():
                 p2_unemp_after_ra,p2_unempwage,p2_unempwage_basis,p2_alkanut_ansiosidonnainen,p2_toe58,p2_toe,\
                 p2_toekesto,p2_tyoura,p2_time_in_state,p2_pinkslip,p2_ove_paid,\
                 kansanelake2,puoliso_kansanelake2,paid_pension2,p2_paid_pension,next_wage2,\
-                main_paid_wage2,spouse_paid_wage2,pt_act2,s_pt_act2,\
+                main_paid_wage2,spouse_paid_wage2,\
                 main_wage_basis2,spouse_wage_basis2,\
                 main_life_left2,spouse_life_left2,\
                 main_until_disab2,spouse_until_disab2,time_to_marriage2,time_to_divorce2,until_birth2,\
@@ -810,7 +786,7 @@ class Statevector_v12():
                                 puoliso_alkanut_ansiosidonnainen,puoliso_toe58,
                                 puoliso_toe,puoliso_toekesto,puoliso_tyoura,puoliso_time_in_state,puoliso_pinkslip,puoliso_ove_paid,
                                 kansanelake,puoliso_kansanelake,tyoelake_maksussa,puoliso_tyoelake_maksussa,
-                                main_paid_wage,spouse_paid_wage,main_pt_action,spouse_pt_action,main_wage_basis,spouse_wage_basis,
+                                main_paid_wage,spouse_paid_wage,main_wage_basis,spouse_wage_basis,
                                 emp2,g2,p2_g,pension2,wage2,age2,time_in_state2,paid_pension2,pink2,toe2,
                                 tyohist2,used_unemp_benefit2,wage_reduction2,unemp_after_ra2,
                                 unempwage2,unempwage_basis2,main_prefnoise2,spouse_prefnoise2,
@@ -822,7 +798,7 @@ class Statevector_v12():
                                 p2_unemp_after_ra,p2_unempwage,p2_unempwage_basis,p2_alkanut_ansiosidonnainen,p2_toe58,
                                 p2_toe,p2_toekesto,p2_tyoura,p2_time_in_state,p2_pinkslip,p2_ove_paid,
                                 kansanelake2,puoliso_kansanelake2,tyoelake_maksussa2,puoliso_tyoelake_maksussa2,
-                                next_wage2,main_paid_wage2,spouse_paid_wage2,pt_act2,s_pt_act2,
+                                next_wage2,main_paid_wage2,spouse_paid_wage2,
                                 main_wage_basis2,spouse_wage_basis2,
                                 main_life_left,spouse_life_left,main_life_left2,spouse_life_left2,
                                 main_until_disab,spouse_until_disab,main_until_disab2,spouse_until_disab2,
@@ -851,7 +827,7 @@ class Statevector_v12():
                     puoliso_alkanut_ansiosidonnainen,puoliso_toe58,
                     puoliso_toe,puoliso_toekesto,puoliso_tyoura,puoliso_time_in_state,puoliso_pinkslip,puoliso_ove_paid,
                     kansanelake,puoliso_kansanelake,tyoelake_maksussa,puoliso_tyoelake_maksussa,
-                    old_paid,spouse_old_paid,main_pt_action,spouse_pt_action,
+                    old_paid,spouse_old_paid,
                     main_wage_basis,spouse_wage_basis,
                     emp2,g2,p2_g,pension2,old_wage2,age2,time_in_state2,paid_pension2,pink2,toe2,
                     tyohist2,used_unemp_benefit2,wage_reduction2,unemp_after_ra2,
@@ -864,7 +840,7 @@ class Statevector_v12():
                     p2_unemp_after_ra,p2_unempwage,p2_unempwage_basis,p2_alkanut_ansiosidonnainen,p2_toe58,
                     p2_toe,p2_toekesto,p2_tyoura,p2_time_in_state,p2_pinkslip,p2_ove_paid,
                     kansanelake2,puoliso_kansanelake2,tyoelake_maksussa2,puoliso_tyoelake_maksussa2,
-                    next_wage2,old_paid2,spouse_old_paid2,pt_act2,s_pt_act2,main_wage_basis2,spouse_wage_basis2,
+                    next_wage2,old_paid2,spouse_old_paid2,main_wage_basis2,spouse_wage_basis2,
                     main_life_left,spouse_life_left,main_life_left2,spouse_life_left2,
                     main_until_disab,spouse_until_disab,main_until_disab2,spouse_until_disab2,
                     time_to_marriage,time_to_divorce,time_to_marriage2,time_to_divorce2,until_birth,until_birth2,
@@ -947,10 +923,6 @@ class Statevector_v12():
         self.test_var(old_paid,old_paid2,'old_paid')
         self.test_var(spouse_old_paid,spouse_old_paid2,'puoliso_tyoespouse_old_paidlake_maksussa')
         self.test_var(main_wage_basis,main_wage_basis2,'main_wage_basis')
-        if not math.isclose(main_pt_action,pt_act2):  
-            print('main_pt_action: {} vs {}'.format(main_pt_action,pt_act2))
-        if not math.isclose(spouse_pt_action,s_pt_act2):  
-            print('spouse_pt_action: {} vs {}'.format(spouse_pt_action,s_pt_act2))
         self.test_var(spouse_wage_basis,spouse_wage_basis2,'spouse_wage_basis')
         self.test_var(main_life_left,main_life_left2,'main_life_left')
         self.test_var(spouse_life_left,spouse_life_left2,'spouse_life_left')
@@ -984,7 +956,6 @@ class Statevector_v12():
             p2_toekesto,p2_tyoura,p2_time_in_state,p2_pinkslip,p2_ove_paid,\
             kansanelake2,p2_kansanelake,tyoelake_maksussa2,p2_tyoelake_maksussa,next_wage2,\
             main_paid_wage2,spouse_paid_wage2,\
-            pt_act2,s_pt_act2,\
             main_wage_basis2,spouse_wage_basis2,main_life_left2,spouse_life_left2,\
             main_until_disab2,spouse_until_disab2,time_to_marriage2,time_to_divorce2,until_birth2,\
             main_until_student2,spouse_until_student2,main_until_outsider2,spouse_until_outsider2,\
@@ -1001,7 +972,6 @@ class Statevector_v12():
             p_toekesto,p_tyoura,p_time_in_state,p_pinkslip,p_ove_paid,\
             kansanelake,p_kansanelake,tyoelake_maksussa,p_tyoelake_maksussa,next_wage,\
             main_paid_wage,spouse_paid_wage,\
-            pt_act,s_pt_act,\
             main_wage_basis,spouse_wage_basis,main_life_left,spouse_life_left,main_until_disab,spouse_until_disab,\
             time_to_marriage,time_to_divorce,until_birth,main_until_student,spouse_until_student,main_until_outsider,spouse_until_outsider,\
             main_karenssia_jaljella,spouse_karenssia_jaljella,main_humancapital,spouse_humancapital \
@@ -1110,10 +1080,6 @@ class Statevector_v12():
             print('main_paid_wage: {} vs {}'.format(main_paid_wage,main_paid_wage2))    
         if not math.isclose(spouse_paid_wage,spouse_paid_wage2):  
             print('spouse_paid_wage: {} vs {}'.format(spouse_paid_wage,spouse_paid_wage2))    
-        if not math.isclose(pt_act,pt_act2):  
-            print('main_pt_action: {} vs {}'.format(pt_act,pt_act2))
-        if not math.isclose(s_pt_act,s_pt_act2):  
-            print('spouse_pt_action: {} vs {}'.format(s_pt_act,s_pt_act2))
         self.test_var(main_wage_basis,main_wage_basis2,'main_wage_basis')
         self.test_var(spouse_wage_basis,spouse_wage_basis2,'spouse_wage_basis')
         self.test_var(spouse_life_left,spouse_life_left2,'spouse_life_left')
@@ -1140,9 +1106,6 @@ class Statevector_v12():
         self.spousestate_encoding=np.zeros((self.n_empl,self.n_empl))
         for s in range(self.n_empl):
             self.spousestate_encoding[s,s]=1
-        self.ptstate_encoding=np.zeros((self.n_parttime_action,self.n_parttime_action))
-        for s in range(self.n_parttime_action):
-            self.ptstate_encoding[s,s]=1
 
     def swap_spouses(self,vec):
         employment_status,g,spouse_g,pension,wage,age,time_in_state,tyoelake_maksussa,pinkslip,toe,\
@@ -1156,7 +1119,7 @@ class Statevector_v12():
             puoliso_toe,puoliso_toekesto,puoliso_tyoura,puoliso_time_in_state,puoliso_pinkslip,\
             puoliso_ove_paid,kansanelake,puoliso_kansanelake,paid_pension,\
             puoliso_paid_pension,next_wage,\
-            main_paid_wage,spouse_paid_wage,main_pt_action,spouse_pt_action,\
+            main_paid_wage,spouse_paid_wage,\
             main_wage_basis,spouse_wage_basis,main_life_left,spouse_life_left,main_until_disab,spouse_until_disab,\
             time_to_marriage,time_to_divorce,until_child,main_until_student,spouse_until_student,main_until_outsider,spouse_until_outsider,\
             main_karenssia_jaljella,spouse_karenssia_jaljella,main_humancapital,spouse_humancapital \
@@ -1181,7 +1144,6 @@ class Statevector_v12():
             toe,toekesto,tyoura,time_in_state,
             pinkslip,ove_paid,puoliso_kansanelake,kansanelake,
             spouse_paid_wage,main_paid_wage,
-            spouse_pt_action,main_pt_action,
             spouse_wage_basis,main_wage_basis,
             spouse_life_left,main_life_left,
             spouse_until_disab,main_until_disab,
@@ -1399,9 +1361,6 @@ class Statevector_v12():
             low.append(group_min)
             high.append(group_max)
         for k in range(self.n_empl):
-            low.append(state_min)
-            high.append(state_max)
-        for k in range(2*(self.n_parttime_action)):
             low.append(state_min)
             high.append(state_max)
             
