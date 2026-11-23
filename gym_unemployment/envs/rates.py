@@ -4525,21 +4525,118 @@ class Rates():
         marriage_rate=np.zeros(105)
         marriage_rate[18:]=np.array([0.061535,0.081337,0.080677,0.073297,0.088120,0.094667,0.099613,0.094117,0.115097,0.107895,0.121581,0.121740,0.116324,0.127059,0.109727,0.119645,0.113208,0.119336,0.120546,0.110704,0.125037,0.105828,0.119247,0.107601,0.109261,0.106336,0.104943,0.104873,0.103252,0.101176,0.100522,0.097700,0.096217,0.094577,0.094306,0.094023,0.093713,0.096377,0.093411,0.091398,0.090822,0.093518,0.093685,0.091468,0.090411,0.092768,0.095283,0.091210,0.095431,0.096708,0.092017,0.092312,0.089747,0.086757,0.085602,0.084154,0.082202,0.078667,0.074467,0.071651,0.066600,0.062303,0.057827,0.054465,0.047675,0.044414,0.040251,0.035600,0.031737,0.028336,0.025519,0.022941,0.019428,0.016490,0.014366,0.012364,0.010709,0.007886,0.007179,0.007030,0.005709,0.004829,0.003198,0.002946,0.062049,0.003788,0.003333])
 
-        # matriisi miesten mukaan (akseli 0)
+        # Puolisoryhmien yhdistelmät: rivi = miehen ryhmä, P(h|g) eli mihin naisryhmiin
+        # ryhmän g miesten parisuhteet jakautuvat. Rivit summautuvat ykköseen.
         marriage_probs = np.array([[0.221,0.493,0.286],[0.12,0.47,0.41],[0.026,0.246,0.728]])
 
-        men = self.group_weights[0,:]
-        women = self.group_weights[1,:]
-
-        rate_sum = men @ marriage_probs.T @ women
-        
         marriage_rate = self.scale_rates(marriage_rate)
+        divorce_rate = self.get_divorce_rate()
+        s_m, s_f = self.get_partnered_share_targets()
 
-        marriage_matrix = np.zeros((marriage_rate.shape[0],marriage_probs.shape[0],marriage_probs.shape[1]))
-        for k in range(marriage_rate.shape[0]):
-            marriage_matrix[k,:,:] = marriage_rate[k] / rate_sum * marriage_probs
+        spouse_draw, marriage_mult = self.calibrate_marriage_ipf(marriage_probs, marriage_rate, divorce_rate, s_m, s_f)
 
-        return marriage_rate,marriage_matrix,marriage_probs        
+        # parikohtainen intensiteetti: marriage_matrix[ikä, miehen ryhmä, naisen ryhmä]
+        marriage_matrix = np.minimum(1.0, marriage_rate[:,None,None] * marriage_mult[None,:,:])
+
+        return marriage_rate,marriage_matrix,spouse_draw
+
+    def get_partnered_share_targets(self):
+        '''
+        Avo- tai avioliitossa olevien osuus 25-64-vuotiaista koulutusryhmittäin, s_m(g) miehet ja s_f(h) naiset.
+        Ryhmät kuten setup_group_weights_46: 0 perus- tai toinen aste, 1 ISCED 4-6, 2 ISCED 7-8.
+
+        FIXME: karkeita arvioita kirjallisuuden suunnasta (Väestöliitto, Tahdotko? 2025; Perhebarometri),
+        ei mitattuja lukuja. Korvaa StatFinin perheasema x koulutusaste x sukupuoli x ikä -taulukolla.
+        '''
+        s_m = np.array([0.50,0.65,0.72])
+        s_f = np.array([0.55,0.65,0.68])
+        return s_m, s_f
+
+    def calibrate_marriage_ipf(self, marriage_probs, marriage_rate, divorce_rate, s_m, s_f,
+                               min_age=25, max_age=65, n_iter=200, tol=1e-10, debug=False):
+        '''
+        Kalibroi puolisokandidaatin arvonnan ja parikohtaiset pariutumiskertoimet.
+
+        1. Puolisokandidaatin ryhmä q(h|g): IPF sovittaa matriisin w_m(g)*P(h|g) niin, että
+           rivisummat ovat miesten ryhmäpainot w_m ja sarakesummat naisten w_f. P:n mukainen
+           homogamia säilyy ja naisten ryhmäjakauma pysyy oikeana.
+        2. Pariskuntien jakauma C(g,h): IPF sovittaa siemenen J(g,h) reunajakaumiin w_m*s_m ja w_f*s_f.
+           Tavoiteosuus parisolulle on pi(g,h) = C/J.
+        3. Kerroin m(g,h) ikäprofiilin pariutumisintensiteetille ratkaistaan puolitushaulla niin,
+           että parisuhteessa olevien osuus iässä [min_age,max_age) on pi(g,h). Laskenta on deterministinen
+           rekursio p' = p(1-d) + (1-p)*min(1, m*lambda), sama aika-askel kuin envissä.
+
+        Palauttaa q (3x3, rivit summautuvat ykköseen) ja m (3x3).
+        '''
+        w_m = self.group_weights[0,:].astype(float)
+        w_f = self.group_weights[1,:].astype(float)
+        w_m, w_f = w_m/np.sum(w_m), w_f/np.sum(w_f)
+
+        def ipf(seed, rows, cols):
+            x = np.array(seed, dtype=float)
+            for _ in range(n_iter):
+                x *= (rows/np.maximum(x.sum(axis=1),1e-300))[:,None]
+                x *= (cols/np.maximum(x.sum(axis=0),1e-300))[None,:]
+                if np.max(np.abs(x.sum(axis=1)-rows)) < tol:
+                    break
+            return x
+
+        J = ipf(w_m[:,None]*marriage_probs, w_m, w_f)
+        spouse_draw = J/J.sum(axis=1, keepdims=True)
+
+        # mallissa jokaisella miehellä on yksi naispuoliso, joten parisuhteessa olevien osuus
+        # on sama miehillä ja naisilla. Täsmätään kokonaistasot keskiarvoon.
+        tot_m, tot_f = w_m@s_m, w_f@s_f
+        tot = 0.5*(tot_m+tot_f)
+        if abs(tot_m-tot_f) > 1e-3 and not self.silent:
+            print(f'calibrate_marriage_ipf: partnered share men {tot_m:.3f} vs women {tot_f:.3f}, using {tot:.3f} for both')
+        C = ipf(J, w_m*s_m*tot/tot_m, w_f*s_f*tot/tot_f)
+        pi = C/J
+
+        dt = self.timestep
+        n_steps = int(round((max_age-18)/dt))
+        ages = 18 + dt*np.arange(n_steps)
+        ind = np.floor(ages).astype(int)
+        lam, dlt = marriage_rate[ind], divorce_rate[ind]
+        inside = ages >= min_age
+        p0 = self.get_initial_marriage_ratio()
+
+        def share(m):
+            p = p0
+            acc = 0.0
+            for k in range(n_steps):
+                if inside[k]:
+                    acc += p
+                p = p*(1-dlt[k]) + (1-p)*min(1.0, m*lam[k])
+            return acc/np.sum(inside)
+
+        mult = np.zeros_like(pi)
+        hi_max = 1.0/np.max(lam[lam>0])
+        smax = share(hi_max)
+        for g in range(pi.shape[0]):
+            for h in range(pi.shape[1]):
+                target = pi[g,h]
+                if target >= smax:
+                    if not self.silent:
+                        print(f'calibrate_marriage_ipf: target {target:.3f} for pair ({g},{h}) not reachable, max {smax:.3f}')
+                    mult[g,h] = hi_max
+                    continue
+                lo, hi = 0.0, hi_max
+                for _ in range(60):
+                    mid = 0.5*(lo+hi)
+                    if share(mid) < target:
+                        lo = mid
+                    else:
+                        hi = mid
+                mult[g,h] = 0.5*(lo+hi)
+
+        if debug:
+            print('spouse_draw q(h|g)\n',spouse_draw.round(3))
+            print('women marginal',(w_m@spouse_draw).round(4),'target',w_f.round(4))
+            print('pi(g,h)\n',pi.round(3))
+            print('multipliers m(g,h)\n',mult.round(3))
+
+        return spouse_draw, mult        
 
     def get_divorce_rate(self):
 

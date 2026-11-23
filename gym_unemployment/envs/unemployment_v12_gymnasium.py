@@ -745,7 +745,7 @@ class UnemploymentEnv_v12(gym.Env):
         self.student_inrate,self.student_outrate = self.rates.get_student_rate_v12() # myös armeijassa olevat tässä
         self.outsider_inrate,self.outsider_outrate = self.rates.get_outsider_rate_v12(self.max_retirementage,R70=self.retage70)
         self.divorce_rate = self.rates.get_divorce_rate()
-        self.marriage_rate, self.marriage_matrix, self.marriage_probs = self.rates.get_marriage_rate_v12()
+        self.marriage_rate, self.marriage_matrix, self.spouse_draw = self.rates.get_marriage_rate_v12()
 
         self.npv_pension,self.npv_gpension = self.comp_npv()
         self.initial_weights = self.rates.get_initial_weights_v12()
@@ -5456,21 +5456,9 @@ class UnemploymentEnv_v12(gym.Env):
 
         if is_spouse:
             gender=1
-            # Lasketaan puolisopainot sen mukaan, miten eri ryhmät menevät naimisiin keskenään. Tämä on tärkeää, koska eri ryhmien palkkatasot ja työllisyysasteet eroavat toisistaan.
-            spouse_g = np.zeros((3,self.group_weights.shape[1]))
-            # yritetään arvioida, mikä osuus eri ryhmissä menee naimisiin minkäkin ryhmän kanssa.
-            for k in range(3):
-                spouse_g[k,:] = self.marriage_probs[k,:]*self.group_weights[1,:]/np.sum(self.marriage_probs[k,:]*self.group_weights[1,:]) # self.group_weights[1,:]
-            #print('spouse_g',spouse_g)
-            #print('group_weights',self.group_weights[1,:])
-            # lasketaan ero sen välillä, paljonko ryhmässä pitäisi olla väkeä ja korjataan.
-            diff = np.maximum(0,self.group_weights[1,:] - np.sum(spouse_g*self.group_weights[0,:],axis=1))
-            spouse_g += np.diag(diff)
-            #print('diff',diff)
-            #print('spouse_g',spouse_g)
-            # vanha malli, joossa puolisopainot laskettiin vain ryhmän painojen mukaan
-            #spouse_g = self.group_weights[1,:]
-            group = self.rng_choice(np.array([3,4,5],dtype=int),spouse_g[main_g,:])
+            # puolisokandidaatin ryhmä: q(h|g) kalibroitu IPF:llä (Rates.calibrate_marriage_ipf),
+            # säilyttää homogamian ja naisten ryhmäjakauman
+            group = self.rng_choice(np.array([3,4,5],dtype=int),self.spouse_draw[main_g,:])
         else:
             gender=0
             group=self.rng_choice(np.array([0,1,2],dtype=int),self.group_weights[0,:])
