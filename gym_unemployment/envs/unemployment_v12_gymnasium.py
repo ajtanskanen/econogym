@@ -507,6 +507,9 @@ class UnemploymentEnv_v12(gym.Env):
         self.preferencenoise_women_rho:float=0.95
         self.silent:bool=False
         self.include_emtr:bool=False
+        # pariskunnan kulutuksen ekvivalenssiasteikko: kummankin puolison kulutus = N/couple_equivalence_scale
+        # (OECD muunneltu: 1.5; 2.0 = ei mittakaavaetuja)
+        self.couple_equivalence_scale: float=1.5
 
         self.additional_income_tax=0
         self.additional_income_tax_high=0
@@ -742,7 +745,7 @@ class UnemploymentEnv_v12(gym.Env):
         self.student_inrate,self.student_outrate = self.rates.get_student_rate_v12() # myös armeijassa olevat tässä
         self.outsider_inrate,self.outsider_outrate = self.rates.get_outsider_rate_v12(self.max_retirementage,R70=self.retage70)
         self.divorce_rate = self.rates.get_divorce_rate()
-        self.marriage_rate, self.marriage_matrix = self.rates.get_marriage_rate()
+        self.marriage_rate, self.marriage_matrix, self.marriage_probs = self.rates.get_marriage_rate_v12()
 
         self.npv_pension,self.npv_gpension = self.comp_npv()
         self.initial_weights = self.rates.get_initial_weights_v12()
@@ -967,15 +970,23 @@ class UnemploymentEnv_v12(gym.Env):
 
         return x_m
 
-    def comp_time_to_outsider(self,state: int,age: float,group: int) -> float:
+    def comp_time_to_outsider(self,state: int,age: float,group: int,puoliso: bool) -> float:
         '''
         Päivitä aika outsideriksi/pois outsideristä
         '''
 
+        if group<3:
+            if puoliso:
+                scale = 0.5
+            else:
+                scale = 1.5
+        else:
+            scale = 1.0
+
         if state == 11: # outsider
             x_m = self.comp_time_until_v2(age,self.outsider_outrate[:,group],max_age=self.max_age,initial=False,min_time=0.0)
         else:
-            x_m = self.comp_time_until_v2(age,self.outsider_inrate[:,group],max_age=self.max_age,initial=False,min_time=0.0)
+            x_m = self.comp_time_until_v2(age,scale * self.outsider_inrate[:,group],max_age=self.max_age,initial=False,min_time=0.0)
 
         if self.plotdebug and True:
             print(f'For age {age} time_to_outsider x_m: {x_m}')
@@ -1523,8 +1534,12 @@ class UnemploymentEnv_v12(gym.Env):
                     if benefitq['omat_netto'] > 2.0:
                         benefitq['omat_netto'] -= 1.0
 
-            netto_omat = benefitq['omat_netto']*12
-            netto_puoliso = benefitq['puoliso_netto']*12
+            # laske_tulot_v3 (set_equal=True) jakaa kotitalouden nettotulot N puoliksi.
+            # Hyödyssä kummankin kulutus on N/couple_equivalence_scale, joten skaalataan N/2 -> N/scale.
+            # benefitq jää kirjanpidolliseksi (omat_netto+puoliso_netto = netto).
+            couple_factor = 2.0/self.couple_equivalence_scale
+            netto_omat = benefitq['omat_netto']*12*couple_factor
+            netto_puoliso = benefitq['puoliso_netto']*12*couple_factor
         else: # ei pariskunta
             if employment_state in [5,6,7]: # vanhempainvapaalla
                 if spouse_empstate not in [5,6,7] or (spouse_empstate in [5,6,7] and g>p_g):
@@ -1596,7 +1611,8 @@ class UnemploymentEnv_v12(gym.Env):
                 self.setup_asumismenot(spouse_empstate,0,-1,0,p2)
                 pc3,pc7,pc18 = 0,0,0
 
-            netto2,benefitq2 = self.ben.laske_tulot_v3(p2,include_takuuelake = self.include_takuuelake,omat='puoliso_',puoliso='omat_',omatalku='',puolisoalku='puoliso_',split_costs=True,add_kansanelake=False,set_equal=False) # switch order
+            netto2,benefitq2 = self.ben.laske_tulot_v3(p2,include_takuuelake = self.include_takuuelake,omat='puoliso_',puoliso='omat_',omatalku='',
+                                                       puolisoalku='puoliso_',split_costs=True,add_kansanelake=False,set_equal=False,include_commuting=True) # switch order
             netto = netto1+netto2
 
             if self.include_emtr:
@@ -2392,14 +2408,14 @@ class UnemploymentEnv_v12(gym.Env):
         karenssia_jaljella=max(0,karenssia_jaljella-self.timestep)
         return karenssia_jaljella
 
-    def move_to_outsider(self,pension: float,tyoelake: float,age: float, g: int,moved: bool=False):
+    def move_to_outsider(self,pension: float,tyoelake: float,age: float, g: int,puoliso: bool,moved: bool=False):
         '''
         Siirtymä työvoiman ulkopuolelle
         '''
         employment_status = 11 # switch
         time_in_state = self.timestep
         pinkslip,paid_wage,basis_wage,karenssia_jaljella = False,0,0,0  # karenssi jos siirtyy työttömäksi
-        until_outsider = self.comp_time_to_outsider(employment_status,age,g)
+        until_outsider = self.comp_time_to_outsider(employment_status,age,g,puoliso)
 
         if not moved:
             tyoelake=tyoelake*self.elakeindeksi
@@ -3088,7 +3104,7 @@ class UnemploymentEnv_v12(gym.Env):
             if time_in_state >= self.aitiysvapaa_kesto and sattuma[7] < self.nainen_jatkaa_kotihoidontuelle:
                 action = 3
 
-            until_outsider = self.comp_time_to_outsider(5,age,g) # state 5 is not 11
+            until_outsider = self.comp_time_to_outsider(5,age,g,has_spouse) # state 5 is not 11
             until_student = self.comp_time_to_study(5,age,g)
 
             pinkslip = False # karenssi, jos eroaa
@@ -3132,7 +3148,7 @@ class UnemploymentEnv_v12(gym.Env):
         '''
         karenssia_jaljella=0
         if time_in_state >= self.isyysvapaa_kesto:
-            until_outsider = self.comp_time_to_outsider(6,age,g) # state 6 is not 11
+            until_outsider = self.comp_time_to_outsider(6,age,g,has_spouse) # state 6 is not 11
             until_student = self.comp_time_to_study(0,age,g)
 
             if sattuma[7]<self.mies_jatkaa_kotihoidontuelle:
@@ -3488,7 +3504,7 @@ class UnemploymentEnv_v12(gym.Env):
             employment_status = 11 # unchanged
             tyoelake = tyoelake * self.elakeindeksi
         else:
-            until_outsider = self.comp_time_to_outsider(0,age,g) # state 0 is not 11
+            until_outsider = self.comp_time_to_outsider(0,age,g,has_spouse) # state 0 is not 11
             until_student = self.comp_time_to_study(0,age,g)
 
             if (action in {0,1}) and self.unemp_limit_reemp:
@@ -3596,7 +3612,7 @@ class UnemploymentEnv_v12(gym.Env):
                 employment_status,pension,kansanelake,tyoelake,paid_wage,time_in_state,ove_paid,basis_wage,until_disab,life_left,pinkslip=\
                     self.move_to_disab_state(pension,old_paid_wage,age,unemp_after_ra,kansanelake,tyoelake,ove_paid,has_spouse,children_under18,is_spouse,life_left)
             else:
-                until_outsider = self.comp_time_to_outsider(14,age,g) # state 0 is not 11
+                until_outsider = self.comp_time_to_outsider(14,age,g,has_spouse) # state 0 is not 11
                 until_student = self.comp_time_to_study(0,age,g)
 
                 if (action in {0}) and self.unemp_limit_reemp:
@@ -4030,26 +4046,26 @@ class UnemploymentEnv_v12(gym.Env):
 
         return wage_reduction
 
-    def update_family(self,puoliso: int,age: float,employment_status: int,spouse_empstate: int,sattuma) -> int:
-        '''
-        Päivitä puolison/potentiaalisen puolison tila & palkka
-        Päivitä avioliitto/avoliitto
-        '''
-        # update marital status
-        intage=int(np.floor(age))
-        if puoliso>0:
-            if self.divorce_rate[intage]>sattuma[6]:
-                puoliso=0
-            else:
-                puoliso=1
-        else:
-            if self.marriage_rate[intage]>sattuma[6]:
-                puoliso=1
-            else:
-                puoliso=0
+    # def update_family(self,puoliso: int,age: float,employment_status: int,spouse_empstate: int,sattuma) -> int:
+    #     '''
+    #     Päivitä puolison/potentiaalisen puolison tila & palkka
+    #     Päivitä avioliitto/avoliitto
+    #     '''
+    #     # update marital status
+    #     intage=int(np.floor(age))
+    #     if puoliso>0:
+    #         if self.divorce_rate[intage]>sattuma[6]:
+    #             puoliso=0
+    #         else:
+    #             puoliso=1
+    #     else:
+    #         if self.marriage_rate[intage]>sattuma[6]:
+    #             puoliso=1
+    #         else:
+    #             puoliso=0
 
-        if employment_status==15 or spouse_empstate==15:
-            puoliso=0
+    #     if employment_status==15 or spouse_empstate==15:
+    #         puoliso=0
 
         return puoliso
 
@@ -4308,7 +4324,7 @@ class UnemploymentEnv_v12(gym.Env):
                     main_moved = True
                 elif main_until_outsider <= 0.0 and main_empstate in {0,1,4,10,12,13} and age<self.max_retirementage and not main_moved: # not in set([2,3,5,6,7,8,9,11,15]), outsider sisään
                     main_empstate,main_pension,main_tyoelake_maksussa,main_paid_wage,main_tis,main_pinkslip,main_basis_wage,main_until_outsider,main_karenssia_jaljella=\
-                        self.move_to_outsider(main_pension,main_tyoelake_maksussa,age,main_g,moved=main_moved)
+                        self.move_to_outsider(main_pension,main_tyoelake_maksussa,age,main_g,puoliso,moved=main_moved)
                     main_wage_reduction = self.update_wage_reduction(main_empstate,main_wage_reduction,main_pinkslip,main_tis,main_g,age)
                     main_moved = True
 
@@ -4332,7 +4348,7 @@ class UnemploymentEnv_v12(gym.Env):
                     spou_moved = True
                 elif spou_until_outsider <= 0.0 and spou_empstate in {0,1,4,10,12,13} and age<self.max_retirementage and not spou_moved: # outsider sisään, not in set([2,3,5,6,7,8,9,11,12,15]):
                     spou_empstate,spou_pension,spou_tyoelake_maksussa,spou_paid_wage,spou_tis,spou_pinkslip,spou_basis_wage,spou_until_outsider,spou_karenssia_jaljella=\
-                        self.move_to_outsider(spou_pension,spou_tyoelake_maksussa,age,spou_g,moved=spou_moved)
+                        self.move_to_outsider(spou_pension,spou_tyoelake_maksussa,age,spou_g,puoliso,moved=spou_moved)
                     spou_wage_reduction = self.update_wage_reduction(spou_empstate,spou_wage_reduction,spou_pinkslip,spou_tis,spou_g,age)
                     spou_moved = True
         else:
@@ -4447,8 +4463,10 @@ class UnemploymentEnv_v12(gym.Env):
 
         # compute utilities
         if not done:
-            reward_main,main_equivalent = self.log_utility(netto_main,main_empstate,old_age,g=main_g,pinkslip=main_pinkslip,prefnoise=main_prefnoise,pt_factor=main_pt_factor,children_under_3y=children_under3,spouse=puoliso,spouse_empstate=spou_empstate)
-            reward_spou,spou_equivalent = self.log_utility(netto_spou,spou_empstate,old_age,g=spou_g,pinkslip=spou_pinkslip,prefnoise=spou_prefnoise,pt_factor=spou_pt_factor,children_under_3y=children_under3,spouse=puoliso,spouse_empstate=main_empstate)
+            reward_main,main_equivalent = self.log_utility(netto_main,main_empstate,old_age,g=main_g,pinkslip=main_pinkslip,prefnoise=main_prefnoise,pt_factor=main_pt_factor,
+                                                           children_under_3y=children_under3,children_under_7y=children_under7,spouse=puoliso,spouse_empstate=spou_empstate)
+            reward_spou,spou_equivalent = self.log_utility(netto_spou,spou_empstate,old_age,g=spou_g,pinkslip=spou_pinkslip,prefnoise=spou_prefnoise,pt_factor=spou_pt_factor,
+                                                           children_under_3y=children_under3,children_under_7y=children_under7,spouse=puoliso,spouse_empstate=main_empstate)
             reward=reward_main+reward_spou
             equivalent=main_equivalent+spou_equivalent
             
@@ -4476,7 +4494,8 @@ class UnemploymentEnv_v12(gym.Env):
                 spou_tis,spou_unempwage,spou_unempwage_basis,spou_used_unemp_benefit,0,0,main_g,spou_g,potential_wage=pot_main_wage,potential_spouse_wage=pot_spou_wage)
 
             if main_empstate in {2,3,8,9}: # retired
-                reward_main,main_equivalent = self.log_utility(netto_main,main_empstate,old_age,g=main_g,pinkslip=main_pinkslip,prefnoise=main_prefnoise,children_under_3y=children_under3,spouse_empstate=spou_empstate)
+                reward_main,main_equivalent = self.log_utility(netto_main,main_empstate,old_age,g=main_g,pinkslip=main_pinkslip,prefnoise=main_prefnoise,
+                                                               children_under_3y=children_under3,spouse_empstate=spou_empstate)
                 k=round(main_life_left/self.timestep)
                 reward_main *= self.npv_gpension[k] # discounting with pension index & gamma
                 npv0 = k
@@ -4487,7 +4506,8 @@ class UnemploymentEnv_v12(gym.Env):
                 npv,npv0 = 0.0,0.0
 
             if spou_empstate in {2,3,8,9}: # retired
-                reward_spou,spou_equivalent = self.log_utility(netto_spou,spou_empstate,old_age,g=spou_g,pinkslip=spou_pinkslip,prefnoise=spou_prefnoise,children_under_3y=children_under3,spouse_empstate=main_empstate)
+                reward_spou,spou_equivalent = self.log_utility(netto_spou,spou_empstate,old_age,g=spou_g,pinkslip=spou_pinkslip,prefnoise=spou_prefnoise,
+                                                               children_under_3y=children_under3,spouse_empstate=main_empstate)
                 k=round(spou_life_left/self.timestep)
                 reward_spou *= self.npv_gpension[k] # discounting with pension index & gamma
                 p_npv0 = k
@@ -4729,8 +4749,8 @@ class UnemploymentEnv_v12(gym.Env):
         #self.workfactor_w = 0.91
 
         # 2024 sopiva
-        self.workfactor_m = 1.10
-        self.workfactor_w = 1.00
+        self.workfactor_m = 1.60
+        self.workfactor_w = 1.40
 
         self.max_reduction_sigma = 0.60
 
@@ -4770,15 +4790,19 @@ class UnemploymentEnv_v12(gym.Env):
             self.men_mu_age  =  self.min_retirementage - 10.0
 
         self.men_kappa_hoitovapaa = 0.080 # hyöty henkilölle hoitovapaalla olosta
-        self.men_kappa_under_3y = 0.080
+        self.men_kappa_under_3y = 0.000
+        self.men_kappa_under_3y_single = 0.150
+        self.men_kappa_under_7y = 0.000
+        self.men_kappa_under_7y_single = 0.050
         self.men_kappa_ve = 0.0
         self.men_kappa_ve_spouse = 0.200
         self.men_kappa_pinkslip_young = -0.100
         self.men_kappa_pinkslip_young_tmtuki = -0.200 # kuvaa sitä, että toimeentulotuessa huomioidaan varat (joita ei ole mallissa)
         self.men_kappa_pinkslip_middle = -0.100
         self.men_kappa_pinkslip_elderly = -0.200
-        self.men_kappa_pinkslip_putki = -0.60
-        self.men_kappa_param =  self.workfactor_m * np.array([-0.320, -0.350, -0.380, -0.440, -0.590, -1.000 ]) # np.array([-0.410, -0.450, -0.470, -0.500, -0.590, -1.650 ]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
+        self.men_kappa_pinkslip_putki = -0.200
+        self.men_kappa_param =  self.workfactor_m * np.array([-0.310, -0.340, -0.390, -0.480, -0.600, -1.000 ]) # np.array([-0.410, -0.450, -0.470, -0.500, -0.590, -1.650 ]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
+        self.men_kappa_breadwinner = 0.9 * self.men_kappa_param
         self.men_student_kappa_param = np.array([0.0, 0.0, 0.0, -100.0, -100.0, -100.0]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
 
         # naisten utiliteetti-parametrit
@@ -4792,15 +4816,18 @@ class UnemploymentEnv_v12(gym.Env):
             self.women_mu_age  =  self.min_retirementage - 10.0 
 
         self.women_kappa_hoitovapaa = 0.080
-        self.women_kappa_under_3y = 0.080
+        self.women_kappa_under_3y = 0.100
+        self.women_kappa_under_3y_single = 0.300
+        self.women_kappa_under_7y = 0.020
+        self.women_kappa_under_7y_single = 0.200
         self.women_kappa_ve = 0.0
         self.women_kappa_ve_spouse = 0.2
         self.women_kappa_pinkslip_young = -0.100
         self.women_kappa_pinkslip_young_tmtuki = -0.100 # kuvaa sitä, että toimeentulotuessa huomioidaan varat (joita ei ole mallissa)
         self.women_kappa_pinkslip_middle = -0.100
         self.women_kappa_pinkslip_elderly = -0.100
-        self.women_kappa_pinkslip_putki = -0.40
-        self.women_kappa_param = self.workfactor_w * np.array([-0.310, -0.340, -0.370, -0.420, -0.540, -1.000]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
+        self.women_kappa_pinkslip_putki = -0.200
+        self.women_kappa_param = self.workfactor_w * np.array([-0.310, -0.340, -0.390, -0.480, -0.600, -1.000]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
         self.women_student_kappa_param = np.array([0.0, 0.0, 0.0, -100.0, -100.0, -100.0]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
 
         self.both_kappa_hoitovapaa = -1.0 # penalty, joka estää molempia menemästä hoitovapaalle yhtävaikaa
@@ -4820,11 +4847,14 @@ class UnemploymentEnv_v12(gym.Env):
         else:
             return self.women_kappa_param[n]
 
-    def map_pt_kappa_v3(self,pt_factor,g,prefnoise):
+    def map_pt_kappa_v3(self,pt_factor,g,prefnoise,married: int):
         map_of_reduction=np.array([8/40,16/40,24/40,32/40,40/40,48/40])
         n = (np.abs(map_of_reduction - pt_factor)).argmin()
         if g<3:
-            return self.men_kappa_param[n]+prefnoise*pt_factor
+            if married:
+                return self.men_kappa_breadwinner[n]+prefnoise*pt_factor
+            else:
+                return self.men_kappa_param[n]+prefnoise*pt_factor
         else:
             return self.women_kappa_param[n]+prefnoise*pt_factor
 
@@ -4874,7 +4904,7 @@ class UnemploymentEnv_v12(gym.Env):
         
 
     def log_get_kappa(self,age: float,g: int,employment_state: int,pinkslip: bool,
-                        pt_factor: float, children_under_3y: int, married: int, spouse_state: int, prefnoise: float) -> float:
+                        pt_factor: float, children_under_3y: int, children_under_7y: int, married: int, spouse_state: int, prefnoise: float) -> float:
         '''
         Returns the kappa parameter based on the given inputs.
         '''
@@ -4886,22 +4916,31 @@ class UnemploymentEnv_v12(gym.Env):
 
             mu_age = self.men_mu_age
             if employment_state in {1,10,8,9}:
-                kappa_tyo = self.map_pt_kappa_v3(pt_factor,g,prefnoise)
+                kappa_tyo = self.map_pt_kappa_v3(pt_factor,g,prefnoise,married)
             #elif employment_state in {12}:
             #    kappa_tyo = self.map_pt_kappa_v3_student(pt_factor,g)
             else:
                 kappa_tyo = 0
 
-            if children_under_3y>0 and employment_state in {1,10}:
-                kappa_tyo -= self.men_kappa_under_3y * pt_factor 
+            if children_under_7y>0 and employment_state in {1,10}:
+                if children_under_3y>0:
+                    if married == 0:
+                        kappa_tyo += -self.men_kappa_under_3y_single * pt_factor 
+                    else:
+                        kappa_tyo += -self.men_kappa_under_3y * pt_factor 
+                else:
+                    if married == 0:
+                        kappa_tyo += -self.men_kappa_under_7y_single * pt_factor 
+                    else:
+                        kappa_tyo += -self.men_kappa_under_7y * pt_factor 
 
             kappa_hoitovapaa = self.men_kappa_hoitovapaa
             kappa_ve = self.men_kappa_ve
             kappa_pinkslip_putki = self.men_kappa_pinkslip_putki
-            if age>=55:
+            if age >= 55:
                 kappa_pinkslip = self.men_kappa_pinkslip_elderly
                 kappa_pinkslip_tmtuki = self.men_kappa_pinkslip_elderly
-            elif age>25:
+            elif age > 25:
                 kappa_pinkslip = self.men_kappa_pinkslip_middle
                 kappa_pinkslip_tmtuki = self.men_kappa_pinkslip_middle
             else:
@@ -4919,14 +4958,24 @@ class UnemploymentEnv_v12(gym.Env):
             mu_age = self.women_mu_age
 
             if employment_state in {1,10,8,9}:
-                kappa_tyo = self.map_pt_kappa_v3(pt_factor,g,prefnoise)
+                kappa_tyo = self.map_pt_kappa_v3(pt_factor,g,prefnoise,married)
             #elif employment_state in {12}:
             #    kappa_tyo = self.map_pt_kappa_v3_student(pt_factor,g)
             else:
                 kappa_tyo = 0
 
-            if children_under_3y>0 and employment_state in {1,10}:
-                kappa_tyo -= self.women_kappa_under_3y * pt_factor # * children_under_3y
+            # vain naisille lapsipenalty
+            if children_under_7y>0 and employment_state in {1,10}:
+                if children_under_3y>0:
+                    if married == 0:
+                        kappa_tyo += -self.women_kappa_under_3y_single * pt_factor 
+                    else:
+                        kappa_tyo += -self.women_kappa_under_3y * pt_factor 
+                else:
+                    if married == 0:
+                        kappa_tyo += -self.women_kappa_under_7y_single * pt_factor 
+                    else:
+                        kappa_tyo += -self.women_kappa_under_7y * pt_factor 
 
             kappa_hoitovapaa = self.women_kappa_hoitovapaa
             kappa_ve = self.women_kappa_ve
@@ -4990,7 +5039,7 @@ class UnemploymentEnv_v12(gym.Env):
         return kappa
 
     def log_utility(self,income: float,employment_state: int,age: float,g: int=0,pinkslip: bool=False,prefnoise: int=0,
-                    spouse:int=0,debug: bool=False,pt_factor: float=0,children_under_3y: int=0,spouse_empstate: int=-1):
+                    spouse:int=0,debug: bool=False,pt_factor: float=0,children_under_3y: int=0,children_under_7y: int=0,spouse_empstate: int=-1):
         '''
         Log-utiliteettifunktio muokattuna lähteestä Määttänen, 2013 & Hakola & Määttänen, 2005
 
@@ -5004,7 +5053,7 @@ class UnemploymentEnv_v12(gym.Env):
         if employment_state==15:
             return 0,0
 
-        kappa = self.log_get_kappa(age,g,employment_state,pinkslip,pt_factor,children_under_3y,spouse,spouse_empstate,prefnoise)
+        kappa = self.log_get_kappa(age,g,employment_state,pinkslip,pt_factor,children_under_3y,children_under_7y,spouse,spouse_empstate,prefnoise)
 
         # hyöty/score
         #
@@ -5031,7 +5080,7 @@ class UnemploymentEnv_v12(gym.Env):
         '''
         return ((net)**(1.0-self.CRRA_eta)-1.0)/(1-self.CRRA_eta)
 
-    def CRRA_utility(self,income: float,employment_state: int,age,g=0,pinkslip: bool = False,prefnoise=0,spouse=0,debug=False,spouse_empstate=-1,pt_factor=0,children_under_7=0,):
+    def CRRA_utility(self,income: float,employment_state: int,age,g=0,pinkslip: bool = False,prefnoise=0,spouse=0,debug=False,spouse_empstate=-1,pt_factor=0,children_under_3y=0,children_under_7y=0):
         '''
         CRRA-utiliteettifunktio
 
@@ -5042,7 +5091,7 @@ class UnemploymentEnv_v12(gym.Env):
         if employment_state==15:
             return 0,0
 
-        kappa = self.log_get_kappa(age,g,employment_state,pinkslip,pt_factor,children_under_7,spouse,spouse_empstate,prefnoise)
+        kappa = self.log_get_kappa(age,g,employment_state,pinkslip,pt_factor,children_under_3y,children_under_7y,spouse,spouse_empstate,prefnoise)
 
         # hyäty/score
         u = self.CRRA(income/self.salaryinflationfactor)+kappa
@@ -5106,6 +5155,9 @@ class UnemploymentEnv_v12(gym.Env):
             elif key=='include_emtr':
                 if value is not None:
                     self.include_emtr=value
+            elif key=='couple_equivalence_scale':
+                if value is not None:
+                    self.couple_equivalence_scale=value
             elif key=='unemp_limit_reemp':
                 if value is not None:
                     self.unemp_limit_reemp=value
@@ -5359,7 +5411,7 @@ class UnemploymentEnv_v12(gym.Env):
 
         return wage_reduction,pink,main_pt_action    
 
-    def get_initial_state(self,puoliso: int,is_spouse:bool=False,init_g: int=-1,initialage: int=18):
+    def get_initial_state(self,puoliso: int,is_spouse:bool=False,initialage: int=18,main_g: int=0): # init_g: int=-1
         '''
         Alusta tila
 
@@ -5404,7 +5456,21 @@ class UnemploymentEnv_v12(gym.Env):
 
         if is_spouse:
             gender=1
-            group = self.rng_choice(np.array([3,4,5],dtype=int),self.group_weights[1,:])
+            # Lasketaan puolisopainot sen mukaan, miten eri ryhmät menevät naimisiin keskenään. Tämä on tärkeää, koska eri ryhmien palkkatasot ja työllisyysasteet eroavat toisistaan.
+            spouse_g = np.zeros((3,self.group_weights.shape[1]))
+            # yritetään arvioida, mikä osuus eri ryhmissä menee naimisiin minkäkin ryhmän kanssa.
+            for k in range(3):
+                spouse_g[k,:] = self.marriage_probs[k,:]*self.group_weights[1,:]/np.sum(self.marriage_probs[k,:]*self.group_weights[1,:]) # self.group_weights[1,:]
+            #print('spouse_g',spouse_g)
+            #print('group_weights',self.group_weights[1,:])
+            # lasketaan ero sen välillä, paljonko ryhmässä pitäisi olla väkeä ja korjataan.
+            diff = np.maximum(0,self.group_weights[1,:] - np.sum(spouse_g*self.group_weights[0,:],axis=1))
+            spouse_g += np.diag(diff)
+            #print('diff',diff)
+            #print('spouse_g',spouse_g)
+            # vanha malli, joossa puolisopainot laskettiin vain ryhmän painojen mukaan
+            #spouse_g = self.group_weights[1,:]
+            group = self.rng_choice(np.array([3,4,5],dtype=int),spouse_g[main_g,:])
         else:
             gender=0
             group=self.rng_choice(np.array([0,1,2],dtype=int),self.group_weights[0,:])
@@ -5557,7 +5623,7 @@ class UnemploymentEnv_v12(gym.Env):
         lleft = self.comp_life_left(group,age)
         until_disab = self.comp_until_disab(group,age,employment_state)
         until_student = self.comp_time_to_study(employment_state,age,group)
-        until_outsider = self.comp_time_to_outsider(employment_state,age,group)
+        until_outsider = self.comp_time_to_outsider(employment_state,age,group,0)
 
         return employment_state,group,pension,old_wage,age,time_in_state,paid_pension,pink,toe,toekesto,tyohist,next_wage,\
             used_unemp_benefit,wage_reduction,unemp_after_ra,unempwage,unempwage_basis,\
@@ -5764,7 +5830,7 @@ class UnemploymentEnv_v12(gym.Env):
         lleft = self.comp_life_left(group,age)
         until_disab = self.comp_until_disab(group,age,employment_state)
         until_student = self.comp_time_to_study(employment_state,age,group)
-        until_outsider = self.comp_time_to_outsider(employment_state,age,group)
+        until_outsider = self.comp_time_to_outsider(employment_state,age,group,False)
 
         return employment_state,group,pension,old_wage,age,time_in_state,paid_pension,pink,toe,toekesto,tyohist,next_wage,\
             used_unemp_benefit,wage_reduction,unemp_after_ra,unempwage,unempwage_basis,\
@@ -5822,7 +5888,7 @@ class UnemploymentEnv_v12(gym.Env):
             puoliso_ove_paid,puoliso_kassanjasenyys,spouse_kansanelake,spouse_tyoelake_maksussa,\
             spouse_pt_action,spouse_paid_wage,spouse_basis_wage,spouse_life_left,spouse_until_disab,\
             spouse_until_student,spouse_until_outsider,spouse_karenssia_jaljella,spouse_humancapital,spouse_prefnoise\
-             = self.get_initial_state(puoliso,is_spouse=True,init_g=group)
+             = self.get_initial_state(puoliso,is_spouse=True,main_g=group) # init_g=group
 
         until_child = self.comp_until_birth(spouse_g,age,children_under18,initial=True)
         time_to_marriage,time_to_divorce = self.comp_time_to_marriage(puoliso,age,group,spouse_g)
@@ -5894,7 +5960,7 @@ class UnemploymentEnv_v12(gym.Env):
             puoliso_ove_paid,puoliso_kassanjasenyys,spouse_kansanelake,spouse_tyoelake_maksussa,\
             spouse_pt_action,spouse_paid_wage,spouse_basis_wage,spouse_life_left,spouse_until_disab,\
             spouse_until_student,spouse_until_outsider,spouse_karenssia_jaljella,spouse_humancapital,spouse_prefnoise\
-             = self.get_initial_state(puoliso,is_spouse=True,init_g=group)
+             = self.get_initial_state(puoliso,is_spouse=True,main_g=group) # init_g=group)
 
         until_child = self.comp_until_birth(spouse_g,age,children_under18,initial=True)
         time_to_marriage,time_to_divorce = self.comp_time_to_marriage(puoliso,age,group,spouse_g)
@@ -5973,7 +6039,7 @@ class UnemploymentEnv_v12(gym.Env):
         other_emp = d['main_emp'] if spouse else d['puoliso_tila']
         pt_act = self.pt_actions[int(spouse)]
         next_paid_wage,pt_factor,_ = self.get_paid_wage(v('next_wage'),emp,pt_act,v('paid_wage'),v('time_in_state'))
-        kappa = self.log_get_kappa(d['age'],v('g'),emp,v('pink'),pt_factor,d['children_under3'],d['puoliso'],other_emp,v('prefnoise'))
+        kappa = self.log_get_kappa(d['age'],v('g'),emp,v('pink'),pt_factor,d['children_under3'],d['children_under7'],d['puoliso'],other_emp,v('prefnoise'))
 
         if emp in {0,1,4,5,6,7,10,13,14}:
             var = f' wb {v("basis_wage"):.0f}'

@@ -4439,22 +4439,22 @@ class Rates():
         pinkslip_intensity = np.zeros((6,100))
         if self.year>2019: # korona-aikana irtisanomiset korkeampia
             _x    = np.array([ 0, 25, 30, 50, 60, 75, 100])
-            _base = np.array([5, 5,    5,  5,  6, 10,  30])/100
+            _base = np.array([8, 8,    8,  8,  8, 10,  30])/100
             pinkslip_intensity[0,:] = interp_reemp(_x,_base)[:,0]
             _x    = np.array([ 0, 25, 30, 50, 60, 75, 100])
-            _base = np.array([4,  4,  4,  4,  5, 8,  30])/100
+            _base = np.array([2.5,  2.5,  2.5,  2.5,  3, 4,  30])/100
             pinkslip_intensity[1,:] = interp_reemp(_x,_base)[:,0]
             _x    = np.array([ 0, 25, 30, 50, 60, 75, 100])
-            _base = np.array([3,  3,  3,  3,  4, 6,  30])/100
+            _base = np.array([1,  1,  1,  1,  2, 3,  30])/100
             pinkslip_intensity[2,:] = interp_reemp(_x,_base)[:,0]
             _x    = np.array([ 0, 25, 30, 50, 60, 75, 100])
-            _base = np.array([ 5,  5,  5,  5,  6, 10,  30])/100
+            _base = np.array([ 8,  8,  8,  8,  8, 10,  30])/100
             pinkslip_intensity[3,:] = interp_reemp(_x,_base)[:,0]
             _x    = np.array([ 0, 25, 30, 50, 60, 75, 100])
-            _base = np.array([4,  4,   4,  4,  5, 8,  30])/100
+            _base = np.array([2.5,  2.5,   2.5,  2.5,  3, 4,  30])/100
             pinkslip_intensity[4,:] = interp_reemp(_x,_base)[:,0]
             _x    = np.array([ 0, 25, 30, 50, 60, 75, 100])
-            _base = np.array([ 3,  3, 3,   3,  4, 6,  30])/100
+            _base = np.array([ 1,  1, 1,   1,  2, 3,  30])/100
             pinkslip_intensity[5,:] = interp_reemp(_x,_base)[:,0]
         else:
             pinkslip_intensity[0,:] = 0.050 # todennäköisyys tulla irtisanotuksi vuodessa, miehet ryhmä 0
@@ -4517,6 +4517,29 @@ class Rates():
             marriage_matrix[k,:,:] = marriage_rate[k] / rate_sum * marriage_probs
 
         return marriage_rate,marriage_matrix
+
+    def get_marriage_rate_v12(self):
+        '''
+        Sisältää avoliitot ja avioliitot
+        '''
+        marriage_rate=np.zeros(105)
+        marriage_rate[18:]=np.array([0.061535,0.081337,0.080677,0.073297,0.088120,0.094667,0.099613,0.094117,0.115097,0.107895,0.121581,0.121740,0.116324,0.127059,0.109727,0.119645,0.113208,0.119336,0.120546,0.110704,0.125037,0.105828,0.119247,0.107601,0.109261,0.106336,0.104943,0.104873,0.103252,0.101176,0.100522,0.097700,0.096217,0.094577,0.094306,0.094023,0.093713,0.096377,0.093411,0.091398,0.090822,0.093518,0.093685,0.091468,0.090411,0.092768,0.095283,0.091210,0.095431,0.096708,0.092017,0.092312,0.089747,0.086757,0.085602,0.084154,0.082202,0.078667,0.074467,0.071651,0.066600,0.062303,0.057827,0.054465,0.047675,0.044414,0.040251,0.035600,0.031737,0.028336,0.025519,0.022941,0.019428,0.016490,0.014366,0.012364,0.010709,0.007886,0.007179,0.007030,0.005709,0.004829,0.003198,0.002946,0.062049,0.003788,0.003333])
+
+        # matriisi miesten mukaan (akseli 0)
+        marriage_probs = np.array([[0.221,0.493,0.286],[0.12,0.47,0.41],[0.026,0.246,0.728]])
+
+        men = self.group_weights[0,:]
+        women = self.group_weights[1,:]
+
+        rate_sum = men @ marriage_probs.T @ women
+        
+        marriage_rate = self.scale_rates(marriage_rate)
+
+        marriage_matrix = np.zeros((marriage_rate.shape[0],marriage_probs.shape[0],marriage_probs.shape[1]))
+        for k in range(marriage_rate.shape[0]):
+            marriage_matrix[k,:,:] = marriage_rate[k] / rate_sum * marriage_probs
+
+        return marriage_rate,marriage_matrix,marriage_probs        
 
     def get_divorce_rate(self):
 
