@@ -4,7 +4,9 @@ Util functions
 
 '''
 
+import array
 import math
+import numpy as np
 
 def compare_q_print(q,q2,omat='omat_',puoliso='puoliso_'):
     '''
@@ -21,8 +23,6 @@ def compare_q_print(q,q2,omat='omat_',puoliso='puoliso_'):
                 print(key,' not in q2')
             else:
                 print(key,' not in q')
-                    
-                    
 
 def crosscheck_print(q,q2):
     '''
@@ -30,21 +30,24 @@ def crosscheck_print(q,q2):
     '''
     import copy
     for key in q:
-        if (q[key]>0 or q[key]<0) and not ('puoliso_' in key):
-            key2=copy.copy(key)
-            if 'omat_' in key:
-                key2=key.replace('omat_','puoliso_')
-            if 'puoliso_' in key:
-                key2=key.replace('puoliso_','omat_')
-            if key in q and key in q2:
-                if not math.isclose(q[key],q2[key2]):
-                    print(key,': {:.2f} vs {:.2f}, {} {} ({:.2f} vs {:.2f})'.format(q[key],q2[key2],key,key2,q[key2],q2[key],))
-            else:
-                if key in q:
-                    print(key2,' not in q2')
+        if isinstance(q[key], np.ndarray):
+            print('key',key,'is array')
+
+        if key!='head_mask':
+            if (q[key]>0 or q[key]<0) and not ('puoliso_' in key):
+                key2=copy.copy(key)
+                if 'omat_' in key:
+                    key2=key.replace('omat_','puoliso_')
+                if 'puoliso_' in key:
+                    key2=key.replace('puoliso_','omat_')
+                if key in q and key in q2:
+                    if not math.isclose(q[key],q2[key2]):
+                        print(key,': {:.2f} vs {:.2f}, {} {} ({:.2f} vs {:.2f})'.format(q[key],q2[key2],key,key2,q[key2],q2[key],))
                 else:
-                    print(key,' not in q')
-                    
+                    if key in q:
+                        print(key2,' not in q2')
+                    else:
+                        print(key,' not in q')
                     
 def check_q(q,num=-1):
     for person in set(['omat_','puoliso_']):

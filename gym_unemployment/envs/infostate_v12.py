@@ -12,8 +12,9 @@
     - lasten lukumäärät ikäryhmittäin
     - työttömyyskassan jäsenyys
 
-    Erotettu UnemploymentEnv_v12-luokasta. Logiikka on siirretty muuttamatta,
-    ks. test_infostate_v12.py, joka vertaa uutta toteutusta vanhaan.
+    Erotettu UnemploymentEnv_v12-luokasta. Henkilökohtaiset metodit ottavat henkilön historian
+    (PersonHistory) parametrina; ympäristössä se on saatavilla Person-olion kentästä hist
+    (step asettaa m.hist = infostate.main ja s.hist = infostate.spouse).
 
     Huom: kassanjäsenyys on kotitaloustasoinen lippu (yksi yhteinen päähenkilölle ja puolisolle),
     kuten alkuperäisessä toteutuksessa. Henkilökohtaiseksi muuttaminen onnistuu siirtämällä
@@ -22,14 +23,13 @@
 
 """
 
-import random
 import numpy as np # type: ignore
 from typing import Optional, Tuple
 
 EMP_STATES = frozenset({1, 10})
 UNEMP_STATES = frozenset({0, 4})
 RET_STATES = frozenset({2, 3, 8, 9})
-TOE_ACCEPTED_STATES = frozenset({5, 6, 7, 12, 14}) # pidentävät jaksot: eivät kuluta tarkastelujaksoa
+TOE_ACCEPTED_STATES = frozenset({5, 6, 7, 12, 14, 16}) # pidentävät jaksot: eivät kuluta tarkastelujaksoa
 
 
 class PersonHistory():
@@ -117,6 +117,9 @@ class Infostate_v12():
     def person(self, is_spouse: bool = False) -> PersonHistory:
         return self.spouse if is_spouse else self.main
 
+    def histories(self) -> Tuple[PersonHistory, PersonHistory]:
+        return self.main, self.spouse
+
     def map_age(self, age: float) -> int:
         return round((age-self.min_age)*self.inv_timestep)
 
@@ -127,32 +130,31 @@ class Infostate_v12():
     # päivitys
     #############################
 
-    def update(self, t: int, state: int, paid_wage: float, basiswage: float, unempbasis: float, is_spouse: bool = False) -> None:
+    def update(self, p: PersonHistory, t: int, state: int, paid_wage: float, basiswage: float, unempbasis: float) -> None:
         '''
-        Tallentaa askeleen t tiedot
+        Tallentaa henkilön askeleen t tiedot
         '''
-        p = self.person(is_spouse)
         p.states[t] = state
         p.latest = int(t)
         p.unempbasis[t] = unempbasis
         p.member[t] = self.kassanjasen
         if state in EMP_STATES:
             p.wage[t] = paid_wage
-        elif state in {5, 6, 14}:
+        elif state in {5, 6, 14, 16}:
             p.wage[t] = basiswage
             p.wagebasis[t] = basiswage
         else:
             p.wage[t] = 0
 
-    def set_enimmaisaika(self, age: float, is_spouse: bool = False) -> None:
-        self.person(is_spouse).enimmaisaika = self.age_to_t(age)
+    def set_enimmaisaika(self, p: PersonHistory, age: float) -> None:
+        p.enimmaisaika = self.age_to_t(age)
 
-    def check_aareset(self, age: float, is_spouse: bool = False) -> bool:
+    def check_aareset(self, p: PersonHistory, age: float) -> bool:
         '''
         Onko edellisestä uudelleenmäärittelystä alle vuosi aikaa
         '''
         t = self.age_to_t(age)
-        return (t-self.person(is_spouse).enimmaisaika)*self.timestep < 1.0
+        return (t-p.enimmaisaika)*self.timestep < 1.0
 
     #############################
     # kassanjäsenyys (kotitaloustasoinen)
@@ -164,17 +166,18 @@ class Infostate_v12():
     def set_kassanjasenyys(self, value: int) -> None:
         self.kassanjasen = value
 
-    def kassanjasenyys_update(self, age: float, empstate: int) -> None:
+    def kassanjasenyys_update(self, age: float, empstate: int, rng: np.random.Generator) -> None:
         '''
         Satunnainen liittyminen kassaan alle 45-vuotiaana.
-        random.uniform kutsutaan aina (myös kun randomness=False), jotta satunnaislukujono pysyy ennallaan.
+        rng on ympäristön generaattori (env.np_random), jotta reset(seed=...) määrää myös tämän arvonnan.
+        rng.random() kutsutaan aina (myös kun randomness=False), jotta satunnaislukujono pysyy ennallaan.
         '''
         if self.kassanjasen < 1 and age < 45:
             if empstate in {0, 1, 10}:
                 kerroin = 1.5
             else:
                 kerroin = 0.1
-            if random.uniform(0, 1) < kerroin*self.kassanjasenyys_joinrate[self.map_age(age)] and self.randomness:
+            if rng.random() < kerroin*self.kassanjasenyys_joinrate[self.map_age(age)] and self.randomness:
                 self.set_kassanjasenyys(1)
 
     #############################
@@ -214,11 +217,11 @@ class Infostate_v12():
     def tyossaoloehto(self, toe: float) -> bool:
         return toe >= self.ansiopvraha_toe
 
-    def comp_toe_wage(self, is_spouse: bool = False) -> Tuple[float, float, float]:
+    def comp_toe_wage(self, p: PersonHistory) -> Tuple[float, float, float]:
         if self.porrasta_toe:
-            return self.comp_toe_wage_porrastus(is_spouse=is_spouse)
+            return self.comp_toe_wage_porrastus(p)
         else:
-            return self.comp_toe_wage_nykytila(is_spouse=is_spouse)
+            return self.comp_toe_wage_nykytila(p)
 
     def _toe_backwards(self, p: PersonHistory, t_stop: int, half: bool) -> Tuple[float, float]:
         '''
@@ -252,11 +255,10 @@ class Infostate_v12():
             t2 -= 1
         return toes, wage
 
-    def comp_toe_wage_nykytila(self, is_spouse: bool = False) -> Tuple[float, float, float]:
+    def comp_toe_wage_nykytila(self, p: PersonHistory) -> Tuple[float, float, float]:
         '''
         Nykytilan mukainen toe ja toe-ajan palkka
         '''
-        p = self.person(is_spouse)
         toes, wage = 0.0, 0.0
 
         if self.kassanjasen > 0:
@@ -275,11 +277,10 @@ class Infostate_v12():
 
         return toes, toes, wage
 
-    def comp_toe_wage_porrastus(self, is_spouse: bool = False) -> Tuple[float, float, float]:
+    def comp_toe_wage_porrastus(self, p: PersonHistory) -> Tuple[float, float, float]:
         '''
         Porrastetun toen mukainen toe, toekesto ja palkka
         '''
-        p = self.person(is_spouse)
         lstate = p.latest_state()
 
         if self.kassanjasen > 0 and lstate not in RET_STATES:
@@ -300,11 +301,10 @@ class Infostate_v12():
 
         return toes, toekesto, wage
 
-    def comp_oldtoe(self, is_spouse: bool = False) -> float:
+    def comp_oldtoe(self, p: PersonHistory) -> float:
         '''
         Työttömyysjaksoa edeltävä työssäoloehto
         '''
-        p = self.person(is_spouse)
         n_toe = int(np.floor(self.max_toe/self.timestep))
         toes = 0.0
         nt = 0
@@ -325,11 +325,10 @@ class Infostate_v12():
 
         return toes
 
-    def check_toe58(self, age: float, tyoura: float, is_spouse: bool = False) -> bool:
+    def check_toe58(self, p: PersonHistory, age: float, tyoura: float) -> bool:
         '''
         58 vuotta täyttäneiden lisäpäiväsääntö: toe täyttynyt 58 v täyttämisen jälkeen
         '''
-        p = self.person(is_spouse)
         lstate = p.latest_state()
 
         if age < self.minage_500 or lstate in RET_STATES or self.kassanjasen < 1:
@@ -366,11 +365,10 @@ class Infostate_v12():
     # muut historiasta lasketut suureet
     #############################
 
-    def comp_studenttime(self, is_spouse: bool = False) -> float:
+    def comp_studenttime(self, p: PersonHistory) -> float:
         '''
         Opiskeluaika neljän viimeisen opiskelun ulkopuolisen vuoden aikana
         '''
-        p = self.person(is_spouse)
         studenttime = 0.0
         n_student = int(np.floor(4.0/self.timestep))
         t2 = p.latest
@@ -384,20 +382,19 @@ class Infostate_v12():
 
         return studenttime
 
-    def comp_infostats(self, age: float, is_spouse: bool = False) -> Tuple[float, float, float, int, int, int]:
+    def comp_infostats(self, p: PersonHistory, age: float) -> Tuple[float, float, float, int, int, int]:
         '''
         Työssäoloehto ja työttömyysturvaan vaikuttavat lasten määrät
         '''
-        toes, toekesto, wage = self.comp_toe_wage(is_spouse=is_spouse)
+        toes, toekesto, wage = self.comp_toe_wage(p)
         c3, c7, c18 = self.comp_children(age)
         return toes, toekesto, wage, c3, c7, c18
 
-    def comp_5y_ave_wage(self, is_spouse: bool = False, render: bool = False) -> Tuple[float, float]:
+    def comp_5y_ave_wage(self, p: PersonHistory, render: bool = False) -> Tuple[float, float]:
         '''
         Työkyvyttömyyseläkkeen tulevan ajan perusteena oleva 5 v keskiansio.
         Palauttaa (keskiansio etuudet mukaan lukien, toteutunut palkkasumma 5 v ajalta)
         '''
-        p = self.person(is_spouse)
         lstate = round(p.latest)+1
         n = int(np.ceil(5/self.timestep))
         wage_ave = 0.0
@@ -408,7 +405,7 @@ class Infostate_v12():
             if empstate in EMP_STATES:
                 value = p.wage[x]
                 w = value
-            elif empstate in {5, 6}:
+            elif empstate in {5, 6, 16}:
                 value = 1.17*p.wagebasis[x] # FIXME!
             elif empstate == 14:
                 value = 0.62*p.wagebasis[x] # FIXME!
@@ -427,11 +424,10 @@ class Infostate_v12():
 
         return wage_ave, sum_of_wage
 
-    def comp_svpaivaraha_1v(self, is_spouse: bool = False, render: bool = False) -> float:
+    def comp_svpaivaraha_1v(self, p: PersonHistory, render: bool = False) -> float:
         '''
         Sairaus- ja vanhempainpäivärahan perustepalkka edeltävän vuoden ajalta (vuositasolla)
         '''
-        p = self.person(is_spouse)
         lstate = round(p.latest)+1
         n = int(np.ceil(1/self.timestep))
         wage = 0.0
@@ -439,10 +435,12 @@ class Infostate_v12():
             empstate = p.states[x]
             if empstate in EMP_STATES:
                 value = p.wage[x]
-            elif empstate in {5, 6, 14}:
+            elif empstate in {5, 6, 14, 16}:
                 value = p.wagebasis[x] # FIXME!
             elif empstate in {7, 12, 13}:
-                value = self.disabbasis_tmtuki
+                # kotihoidontuki, opiskelu ja työmarkkinatuki eivät kerrytä päivärahan perustetta:
+                # ilman ansiotuloja äitiys-, isyys- ja sairauspäiväraha on vähimmäismääräinen
+                value = 0
             elif empstate in UNEMP_STATES:
                 value = p.unempbasis[x]
             else:
@@ -455,11 +453,10 @@ class Infostate_v12():
 
         return wage
 
-    def comp_svperuste(self, printti: bool = False, is_spouse: bool = False) -> float:
+    def comp_svperuste(self, p: PersonHistory, printti: bool = False) -> float:
         '''
         Sairauspäivärahan perustepalkka (ei käytössä)
         '''
-        p = self.person(is_spouse)
         n_svp = int(np.floor(1/self.timestep))
         toes = 0.0
         nt = 0
@@ -468,7 +465,7 @@ class Infostate_v12():
             emps = p.states[t2]
             if printti:
                 print(f'emps {emps} t2 {t2} toes {toes}')
-            if emps in {5, 6, 7, 14}:
+            if emps in {5, 6, 7, 14, 16}:
                 pass
             elif emps in EMP_STATES or emps in UNEMP_STATES:
                 if p.wage[t2]:

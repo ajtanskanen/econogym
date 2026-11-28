@@ -13,6 +13,7 @@ import math
 #import gymnasium as gym
 import numpy as np
 from . util import compare_q_print,crosscheck_print,test_var
+from . person_v12 import Person
 from typing import Dict, Tuple
         
 class Statevector_v12():
@@ -97,7 +98,7 @@ class Statevector_v12():
         d[0:states]=self.state_encoding[emp,:]
         if emp==15 and not self.include_mort:
             print('no state 15 in state_encode_nomort')
-        elif emp>15:
+        elif emp>=self.n_empl:
             print('state_encode error in emp '+str(emp))
 
         if g>2 or g<0:
@@ -114,7 +115,7 @@ class Statevector_v12():
         d[states2b:states3]=self.spousestate_encoding[puoliso_tila,:]    
         if puoliso_tila==15 and not self.include_mort:
             print('no state 15 in state_encode_nomort')
-        elif puoliso_tila>15:
+        elif puoliso_tila>=self.n_empl:
             print('state_encode error in puoliso_tila '+str(puoliso_tila))
 
         # tuntivalinta ei ole tilassa: se ei vaikuta seuraavaan askeleeseen, ja palkka on mukana erikseen
@@ -444,6 +445,75 @@ class Statevector_v12():
                 main_karenssia_jaljella,spouse_karenssia_jaljella,main_humancapital,spouse_humancapital
 
 
+    def state_encode_persons(self,m: Person,s: Person,age: float,
+                             children_under3: int,children_under7: int,children_under18: int,
+                             kassanjasenyys: bool,puoliso: bool,
+                             time_to_marriage: float,time_to_divorce: float,until_birth: float) -> np.ndarray:
+        '''
+        Tilan koodaus Person-olioista (m = päähenkilö, s = puoliso). Sama vektori kuin state_encode.
+
+        Huom. askelten välinen siirtymä: p.wage tallennetaan old_wage-paikkaan ja p.paid_wage
+        paid_wage-paikkaan; state_decode_persons palauttaa ne kenttiin p.old_wage ja p.old_paid_wage.
+        p.pvr_jaljella tallennetaan unemp_benefit_left-paikkaan.
+        '''
+        return self.state_encode(m.empstate,m.g,s.g,m.pension,m.wage,age,m.tis,
+                                m.tyoelake_maksussa,m.pinkslip,m.toe,m.toekesto,m.tyoura,m.next_wage,m.used_unemp_benefit,
+                                m.wage_reduction,m.unemp_after_ra,m.unempwage,m.unempwage_basis,
+                                children_under3,children_under7,children_under18,
+                                m.pvr_jaljella,m.alkanut_ansiosidonnainen,m.toe58,m.ove_paid,kassanjasenyys,
+                                puoliso,s.empstate,s.wage,s.pension,
+                                s.wage_reduction,s.tyoelake_maksussa,s.next_wage,
+                                s.used_unemp_benefit,s.pvr_jaljella,
+                                s.unemp_after_ra,s.unempwage,s.unempwage_basis,
+                                s.alkanut_ansiosidonnainen,s.toe58,
+                                s.toe,s.toekesto,s.tyoura,s.tis,
+                                s.pinkslip,s.ove_paid,
+                                m.kansanelake,s.kansanelake,
+                                m.paid_wage,s.paid_wage,
+                                m.basis_wage,s.basis_wage,
+                                m.life_left,s.life_left,
+                                m.until_disab,s.until_disab,
+                                time_to_marriage,time_to_divorce,until_birth,
+                                m.until_student,s.until_student,m.until_outsider,s.until_outsider,
+                                m.karenssia_jaljella,s.karenssia_jaljella,m.humancapital,s.humancapital,
+                                m.prefnoise,s.prefnoise)
+
+    def state_decode_persons(self,vec: np.ndarray,m: Person=None,s: Person=None):
+        '''
+        Tilan dekoodaus Person-olioiksi. Täyttää annetut oliot (tai luo uudet) ja palauttaa
+        (m,s,age,children_under3,children_under7,children_under18,kassanjasen,puoliso,
+         time_to_marriage,time_to_divorce,until_birth).
+
+        Vektorin palkka- ja paid_wage-paikat ovat edellisen askeleen arvoja: ne puretaan kenttiin
+        p.old_wage ja p.old_paid_wage (ks. state_encode_persons).
+        '''
+        if m is None:
+            m = Person(is_spouse=False)
+        if s is None:
+            s = Person(is_spouse=True)
+
+        m.empstate,m.g,s.g,m.pension,m.old_wage,age,m.tis,m.tyoelake_maksussa,m.pinkslip,m.toe,\
+            m.toekesto,m.tyoura,m.used_unemp_benefit,m.wage_reduction,m.unemp_after_ra,m.unempwage,\
+            m.unempwage_basis,m.prefnoise,s.prefnoise,children_under3,children_under7,children_under18,\
+            m.pvr_jaljella,m.alkanut_ansiosidonnainen,m.toe58,m.ove_paid,kassanjasen,\
+            puoliso,s.empstate,s.old_wage,s.pension,s.wage_reduction,\
+            s.tyoelake_maksussa,s.next_wage,s.used_unemp_benefit,\
+            s.pvr_jaljella,s.unemp_after_ra,s.unempwage,\
+            s.unempwage_basis,s.alkanut_ansiosidonnainen,s.toe58,\
+            s.toe,s.toekesto,s.tyoura,s.tis,s.pinkslip,\
+            s.ove_paid,m.kansanelake,s.kansanelake,m.paid_pension,\
+            s.paid_pension,m.next_wage,\
+            m.old_paid_wage,s.old_paid_wage,\
+            m.basis_wage,s.basis_wage,\
+            m.life_left,s.life_left,m.until_disab,s.until_disab,\
+            time_to_marriage,time_to_divorce,until_birth,\
+            m.until_student,s.until_student,m.until_outsider,s.until_outsider,\
+            m.karenssia_jaljella,s.karenssia_jaljella,m.humancapital,s.humancapital\
+                 = self.state_decode(vec)
+
+        return m,s,age,children_under3,children_under7,children_under18,kassanjasen,puoliso,\
+            time_to_marriage,time_to_divorce,until_birth
+
     def state_decode_dict(self,vec:np.ndarray) -> dict:
         '''
         Tilan dekoodaus laskentaa varten
@@ -550,7 +620,7 @@ class Statevector_v12():
     def random_init_state(self,minage: float=18,maxage: float=70,rng=None):
         if rng is None:
             rng = np.random.default_rng()
-        emp=rng.integers(0,16)
+        emp=rng.integers(0,self.n_empl)
         g=rng.integers(0,3)
         p_g=rng.integers(3,6)
         pension=rng.uniform(0,80_000)
@@ -621,7 +691,7 @@ class Statevector_v12():
         main_humancapital = rng.uniform(0,10.0)
         spouse_humancapital = rng.uniform(0,10.0)
         
-        if age<63.5:
+        if age<65:
             if puoliso_tila in set([2,8,9]):
                 puoliso_tila=0
             if emp in set([2,8,9]):
@@ -659,7 +729,7 @@ class Statevector_v12():
             rng = np.random.default_rng()
         print('unit_test_code_decode')
         for k in range(10):
-            emp=rng.integers(0,16)
+            emp=rng.integers(0,self.n_empl)
             g=rng.integers(0,3)
             p_g=rng.integers(3,6)
             pension=rng.uniform(0,80_000)
