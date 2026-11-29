@@ -29,7 +29,7 @@ from typing import Optional, Tuple
 EMP_STATES = frozenset({1, 10})
 UNEMP_STATES = frozenset({0, 4})
 RET_STATES = frozenset({2, 3, 8, 9})
-TOE_ACCEPTED_STATES = frozenset({5, 6, 7, 12, 14, 16}) # pidentävät jaksot: eivät kuluta tarkastelujaksoa
+TOE_ACCEPTED_STATES = frozenset({5, 6, 7, 12, 14, 16, 17}) # pidentävät jaksot: eivät kuluta tarkastelujaksoa
 
 
 class PersonHistory():
@@ -40,9 +40,9 @@ class PersonHistory():
 
     def __init__(self, n_time: int) -> None:
         self.states = np.zeros(n_time)-1         # työllisyystila, -1 = ei vielä täytetty
-        self.wage = np.zeros(n_time)-1           # maksettu palkka (1,10) tai etuuden perustepalkka (5,6,14), muuten 0
+        self.wage = np.zeros(n_time)-1           # maksettu palkka (1,10) tai etuuden perustepalkka (5,6,14,16,17), muuten 0
         self.unempbasis = np.zeros(n_time)-1     # ansiopäivärahan perustepalkka
-        self.wagebasis = np.zeros(n_time)-1      # sv-/vanhempainpäivärahan perustepalkka (5,6,14)
+        self.wagebasis = np.zeros(n_time)-1      # sv-/vanhempainpäivärahan perustepalkka (5,6,14,16,17)
         self.member = np.zeros(n_time, dtype=np.int8) # kassanjäsenyys kullakin askeleella
         self.latest = 0                          # viimeisin täytetty indeksi
         self.enimmaisaika = 0                    # indeksi, jolloin enimmäisaika viimeksi alkoi
@@ -140,7 +140,7 @@ class Infostate_v12():
         p.member[t] = self.kassanjasen
         if state in EMP_STATES:
             p.wage[t] = paid_wage
-        elif state in {5, 6, 14, 16}:
+        elif state in {5, 6, 14, 16, 17}:
             p.wage[t] = basiswage
             p.wagebasis[t] = basiswage
         else:
@@ -327,7 +327,12 @@ class Infostate_v12():
 
     def check_toe58(self, p: PersonHistory, age: float, tyoura: float) -> bool:
         '''
-        58 vuotta täyttäneiden lisäpäiväsääntö: toe täyttynyt 58 v täyttämisen jälkeen
+        500 päivän enimmäisaika (TTL 6:7): henkilö on täyttänyt 58 vuotta ennen työssäoloehdon täyttymistä
+        ja hänellä on vähintään 5 v työhistoriaa (mallissa tyohistoria_vaatimus500).
+
+        Työssäoloehto katsotaan täyttyneen hetkellä t_ref: työttömällä enimmäisajan alkaessa, muuten nyt
+        (ehto arvioidaan, jos henkilö jää työttömäksi). Ehtoon kelpaavat koko tarkastelujakson kuukaudet,
+        myös ennen 58 vuoden ikää kertyneet; ratkaisevaa on ikä hetkellä t_ref.
         '''
         lstate = p.latest_state()
 
@@ -335,17 +340,19 @@ class Infostate_v12():
             return False
 
         n_toe = int(np.floor(self.max_toe/self.timestep))
-        t = self.map_age(age)
-        t58 = self.map_age(58)
 
         if lstate in UNEMP_STATES:
-            t2 = max(0, p.enimmaisaika-1)
+            t_ref = max(0, p.enimmaisaika-1)
         else:
-            t2 = max(0, p.latest)
+            t_ref = max(0, p.latest)
 
+        if self.min_age + t_ref*self.timestep < self.minage_500: # toe täyttyi ennen 58 vuoden ikää
+            return False
+
+        t2 = t_ref
         toes = 0.0
         nt = 0
-        while nt < n_toe and nt < t-t58 and t2 >= 0:
+        while nt < n_toe and t2 >= 0:
             emps = p.states[t2]
             if emps in TOE_ACCEPTED_STATES:
                 pass
@@ -407,7 +414,7 @@ class Infostate_v12():
                 w = value
             elif empstate in {5, 6, 16}:
                 value = 1.17*p.wagebasis[x] # FIXME!
-            elif empstate == 14:
+            elif empstate in {14, 17}:
                 value = 0.62*p.wagebasis[x] # FIXME!
             elif empstate in UNEMP_STATES:
                 value = 0.75*p.unempbasis[x]
@@ -435,7 +442,7 @@ class Infostate_v12():
             empstate = p.states[x]
             if empstate in EMP_STATES:
                 value = p.wage[x]
-            elif empstate in {5, 6, 14, 16}:
+            elif empstate in {5, 6, 14, 16, 17}:
                 value = p.wagebasis[x] # FIXME!
             elif empstate in {7, 12, 13}:
                 # kotihoidontuki, opiskelu ja työmarkkinatuki eivät kerrytä päivärahan perustetta:
@@ -465,7 +472,7 @@ class Infostate_v12():
             emps = p.states[t2]
             if printti:
                 print(f'emps {emps} t2 {t2} toes {toes}')
-            if emps in {5, 6, 7, 14, 16}:
+            if emps in {5, 6, 7, 14, 16, 17}:
                 pass
             elif emps in EMP_STATES or emps in UNEMP_STATES:
                 if p.wage[t2]:

@@ -2917,7 +2917,7 @@ class Rates():
         # male low, male mid, male high, female low, female mid, female high
         if debug:
             dfactor=np.array([1.0,1.0,1.0,1.0,1.0,1.0])
-            unempfactor=np.array([1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,0.0,1.0]) # tila 16 = tila 5
+            unempfactor=np.array([1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,0.0,1.0,1.0]) # tila 16 = tila 5, tila 17 = tila 14
         else:
              # uusitalon selvityksestä Työkyvyttömyyden vuoksi menetetty työura
              # skaalattu alaspäin, jotta tk:laisten kokonaismäärä menee paremmin oikein
@@ -2927,7 +2927,7 @@ class Rates():
             
             base=1.05
             unemp=1.0*base
-            unempfactor=np.array([unemp,base,base,base,unemp,base,base,base,base,base,base,base,base,unemp,base,0.0,base]) # tila 16 = tila 5
+            unempfactor=np.array([unemp,base,base,base,unemp,base,base,base,base,base,base,base,base,unemp,base,0.0,base,base]) # tila 16 = tila 5, tila 17 = tila 14
             
         if not self.silent:
             print(f'disability rate from year {self.year}')
@@ -2996,7 +2996,7 @@ class Rates():
         # male low, male mid, male high, female low, female mid, female high
         if debug:
             dfactor=np.array([1.0,1.0,1.0,1.0,1.0,1.0])
-            unempfactor=np.array([1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,0.0,1.0]) # tila 16 = tila 5
+            unempfactor=np.array([1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,0.0,1.0,1.0]) # tila 16 = tila 5, tila 17 = tila 14
         else:
              # uusitalon selvityksestä Työkyvyttömyyden vuoksi menetetty työura
              # skaalattu alaspäin, jotta tk:laisten kokonaismäärä menee paremmin oikein
@@ -3006,7 +3006,7 @@ class Rates():
             
             base=1.05
             unemp=1.00*base
-            unempfactor=np.array([unemp,base,base,base,unemp,base,base,base,base,base,base,base,base,unemp,base,0.0,base]) # tila 16 = tila 5
+            unempfactor=np.array([unemp,base,base,base,unemp,base,base,base,base,base,base,base,base,unemp,base,0.0,base,base]) # tila 16 = tila 5, tila 17 = tila 14
             
         if not self.silent:
             print(f'disability rate from year {self.year}')
@@ -3109,7 +3109,7 @@ class Rates():
         # male low, male mid, male high, female low, female mid, female high
         if debug:
             dfactor=np.array([1.0,1.0,1.0,1.0,1.0,1.0])
-            unempfactor=np.array([1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,0.0,1.0]) # tila 16 = tila 5
+            unempfactor=np.array([1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,0.0,1.0,1.0]) # tila 16 = tila 5, tila 17 = tila 14
         else:
              # uusitalon selvityksestä Työkyvyttömyyden vuoksi menetetty työura
              # skaalattu alaspäin, jotta tk:laisten kokonaismäärä menee paremmin oikein
@@ -3122,7 +3122,7 @@ class Rates():
             unemp_factor = 1.0
             base = 1.0/(1.0*(1-tyot)+unemp_factor*tyot)
             unemp = unemp_factor*base
-            unempfactor = np.array([unemp,base,base,base,unemp,base,base,base,base,base,base,base,base,unemp,base,0.0,base]) # tila 16 = tila 5
+            unempfactor = np.array([unemp,base,base,base,unemp,base,base,base,base,base,base,base,base,unemp,base,0.0,base,base]) # tila 16 = tila 5, tila 17 = tila 14
 
         if not self.silent:
             print(f'disability rate from year {self.year}',dfactor)
@@ -3223,7 +3223,7 @@ class Rates():
         # male low, male mid, male high, female low, female mid, female high
         if debug:
             dfactor=np.array([1.0,1.0,1.0,1.0,1.0,1.0])
-            unempfactor=np.array([1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,0.0,1.0]) # tila 16 = tila 5
+            unempfactor=np.array([1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,0.0,1.0,1.0]) # tila 16 = tila 5, tila 17 = tila 14
         else:
              # uusitalon selvityksestä Työkyvyttömyyden vuoksi menetetty työura
              # skaalattu alaspäin, jotta tk:laisten kokonaismäärä menee paremmin oikein
@@ -3236,7 +3236,7 @@ class Rates():
             unemp_factor = 1.0
             base = 1.0/(1.0*(1-tyot)+unemp_factor*tyot)
             unemp = unemp_factor*base
-            unempfactor = np.array([unemp,base,base,base,unemp,base,base,base,base,base,base,base,base,unemp,base,0.0,base]) # tila 16 = tila 5
+            unempfactor = np.array([unemp,base,base,base,unemp,base,base,base,base,base,base,base,base,unemp,base,0.0,base,base]) # tila 16 = tila 5, tila 17 = tila 14
 
         if not self.silent:
             print(f'disability rate from year {self.year}',dfactor)
@@ -3337,7 +3337,7 @@ class Rates():
         # male low, male mid, male high, female low, female mid, female high
         if debug:
             dfactor=np.array([1.0,1.0,1.0,1.0,1.0,1.0])
-            unempfactor=np.array([1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,0.0,1.0]) # tila 16 = tila 5
+            unempfactor=np.array([1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,0.0,1.0,1.0]) # tila 16 = tila 5, tila 17 = tila 14
         else:
              # uusitalon selvityksestä Työkyvyttömyyden vuoksi menetetty työura
              # skaalattu alaspäin, jotta tk:laisten kokonaismäärä menee paremmin oikein
@@ -3350,7 +3350,7 @@ class Rates():
             unemp_factor = 1.0
             base = 1.0/(1.0*(1-tyot)+unemp_factor*tyot)
             unemp = unemp_factor*base
-            unempfactor = np.array([unemp,base,base,base,unemp,base,base,base,base,base,base,base,base,unemp,base,0.0,base]) # tila 16 = tila 5
+            unempfactor = np.array([unemp,base,base,base,unemp,base,base,base,base,base,base,base,base,unemp,base,0.0,base,base]) # tila 16 = tila 5, tila 17 = tila 14
 
         if not self.silent:
             print(f'disability rate from year {self.year}',dfactor)
@@ -3451,7 +3451,7 @@ class Rates():
         # male low, male mid, male high, female low, female mid, female high
         if debug:
             dfactor=np.array([1.0,1.0,1.0,1.0,1.0,1.0])
-            unempfactor=np.array([1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,0.0,1.0]) # tila 16 = tila 5
+            unempfactor=np.array([1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,0.0,1.0,1.0]) # tila 16 = tila 5, tila 17 = tila 14
         else:
              # uusitalon selvityksestä Työkyvyttömyyden vuoksi menetetty työura
              # skaalattu alaspäin, jotta tk:laisten kokonaismäärä menee paremmin oikein
@@ -3464,7 +3464,7 @@ class Rates():
             unemp_factor = 1.0
             base = 1.0/(1.0*(1-tyot)+unemp_factor*tyot)
             unemp = unemp_factor*base
-            unempfactor = np.array([unemp,base,base,base,unemp,base,base,base,base,base,base,base,base,unemp,base,0.0,base]) # tila 16 = tila 5
+            unempfactor = np.array([unemp,base,base,base,unemp,base,base,base,base,base,base,base,base,unemp,base,0.0,base,base]) # tila 16 = tila 5, tila 17 = tila 14
 
         if not self.silent:
             print(f'disability rate from year {self.year}',dfactor)
@@ -3562,7 +3562,7 @@ class Rates():
         # male low, male mid, male high, female low, female mid, female high
         if debug:
             dfactor=np.array([1.0,1.0,1.0,1.0,1.0,1.0])
-            unempfactor=np.array([1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,0.0,1.0]) # tila 16 = tila 5
+            unempfactor=np.array([1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,0.0,1.0,1.0]) # tila 16 = tila 5, tila 17 = tila 14
         else:
              # uusitalon selvityksestä Työkyvyttömyyden vuoksi menetetty työura
              # skaalattu alaspäin, jotta tk:laisten kokonaismäärä menee paremmin oikein
@@ -3574,7 +3574,7 @@ class Rates():
             unemp_factor = 1.0
             base = 1.0/(1.0*(1-tyot)+unemp_factor*tyot)
             unemp = unemp_factor*base
-            unempfactor = np.array([unemp,base,base,base,unemp,base,base,base,base,base,base,base,base,unemp,base,0.0,base]) # tila 16 = tila 5
+            unempfactor = np.array([unemp,base,base,base,unemp,base,base,base,base,base,base,base,base,unemp,base,0.0,base,base]) # tila 16 = tila 5, tila 17 = tila 14
 
         if not self.silent:
             print(f'disability rate from year {self.year}',dfactor)

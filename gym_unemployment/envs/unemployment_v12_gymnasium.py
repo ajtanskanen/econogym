@@ -36,6 +36,7 @@
     - uusi ACKTR SB3:n kanssa
     - siirtymä GYM:istä GYMNASIUM:iin
     - henkilöt dataclasseiksi
+    - tilat 16 ja 17
 
     fully random events still include:
     - next salary
@@ -117,7 +118,7 @@ class UnemploymentEnv_v12(gym.Env):
         2   Retired * 
         3   Disabled * 
         4   Extended earnings-related unemployment * 
-        5   Mother's leave *
+        5   Mother's leave, employed *
         6   Father's leave *
         7   Support for taking care of children at home *
         8   Retired working part-time * 
@@ -126,8 +127,10 @@ class UnemploymentEnv_v12(gym.Env):
         11  Outside of work-force *
         12  Student or in the army *
         13  Earnings-unrelated Unemployment (työmarkkinatuki) * 
-        14  Sickness benefit *
+        14  Sickness benefit, employed (työsuhde, johon palata) *
         15  Dead
+        16  Mother's leave, no job *
+        17  Sickness benefit, no job *
 
     Actions:
         These really depend on the state (see function step)
@@ -227,7 +230,8 @@ class UnemploymentEnv_v12(gym.Env):
             else:
                 print('Mortality included, not stopped')
 
-        self.n_empl=17 # työmarkkinatilat 0-16 (16 = äitiysvapaa ilman työsuhdetta)
+        self.n_empl=18 # työmarkkinatilat 0-17 (16 = äitiysvapaa ilman työsuhdetta, 17 = sairauspäiväraha ilman työsuhdetta)
+        self.SV_TYOSUHDE_TILAT = frozenset({1,5,6,8,9,10}) # näistä sairastuneella on työsuhde (tila 14), muut tilaan 17; isyysvapaa (6) aina 14
 
         if self.include_ove:
             self.n_actions=5
@@ -331,6 +335,7 @@ class UnemploymentEnv_v12(gym.Env):
             actions[12,:] = out_of_work_actions # opiskelija # np.array([0/40,8/40,16/40])
             actions[13,:] = out_of_work_actions
             actions[14,:] = out_of_work_actions
+            actions[17,:] = out_of_work_actions
             actions[15,:] = out_of_work_actions
             #actions[16,:] = np.array([0/40,8/40,16/40])
 
@@ -363,6 +368,13 @@ class UnemploymentEnv_v12(gym.Env):
         self.ansiopvraha_toe: float=0.5 # = 6kk
         self.toimeentulotuki_karenssialennus_alkaen: int=2026 # 1.2.2026 alkaen toimeentulotuen perusosaa voi alentaa karenssin ajalta
         self.karenssi_kesto: float=45/365 # työstä eroamisen korvaukseton määräaika 45 pv (TTL 2a:1, työsuhde > 5 pv)
+        # työmarkkinatuen odotusaika 21 viikkoa (TTL 7:4): vain ilman ammatillista koulutusta, iästä riippumatta,
+        # kerran; ei koske ansiopäivärahaa. Koulutuksen korvike: opiskeluaika humancapital (vuotta).
+        self.tmtuki_odotusaika: float=21/52
+        self.odotusaika_koulutusraja: float=2.5
+        # sairauspäivärahalta (14) palaaminen omaan työsuhteeseen; oletusarvoja, kalibroitava
+        self.sv_tyohon_paluu_lyhyt: float=0.95 # alle 3 kk sairausjakson jälkeen
+        self.sv_tyohon_paluu_pitka: float=0.80 # noin vuoden sairausjakson jälkeen (tk-eläkkeelle siirtyneet jo poistettu)
         # perheistä 87 % prosenttia on käyttänyt hoitovapaata
         self.mies_jatkaa_kotihoidontuelle: float=0.05 # 5 % koko isyysvapaan käyttäneistä menee myös kotihoidontuelle
         self.nainen_jatkaa_kotihoidontuelle: float=0.30 # 20 % koko äitiysvapaan käyttäneistä menee myös kotihoidontuelle
@@ -386,7 +398,7 @@ class UnemploymentEnv_v12(gym.Env):
                         4: self.stay_pipeline,    5: self.stay_motherleave,      6: self.stay_fatherleave,   7: self.stay_kht,
                         8: self.stay_oa_parttime, 9: self.stay_oa_fulltime,     10: self.stay_parttime,     11: self.stay_outsider,
                        12: self.stay_student,    13: self.stay_tyomarkkinatuki, 14: self.stay_svpaivaraha,
-                       16: self.stay_motherleave}
+                       16: self.stay_motherleave, 17: self.stay_svpaivaraha}
 
 
         self.timestep=0.25
@@ -1251,8 +1263,8 @@ class UnemploymentEnv_v12(gym.Env):
             p[alku+'t'] = 0
             p[alku+'tyoelake'] = tyoelake/12 # ove
             p[alku+'osittainenvanhuuselake'] = tyoelake/12 # ove
-        elif employment_state==14: # sv-päiväraha
-            if time_in_state<0.25:
+        elif employment_state in {14,17}: # sv-päiväraha (17: ei työsuhdetta, ei palkkaa)
+            if employment_state==14 and time_in_state<0.25:
                 p[alku+'t'] = wage/12 # palkkaa maksetaan 3 kk tässä mallissa
                 p[alku+'tyoelake'] = tyoelake/12 # ove
                 p[alku+'osittainenvanhuuselake'] = tyoelake/12 # ove
@@ -1361,7 +1373,7 @@ class UnemploymentEnv_v12(gym.Env):
         '''
         if empstate in set([0,4]):
             return empstate,1,0,pot_wage,max(unempwage,unempwage_basis),0
-        elif empstate in set([5,6,7,11,12,13,14,16]):
+        elif empstate in set([5,6,7,11,12,13,14,16,17]):
             return empstate,1,0,pot_wage,max(unempwage,unempwage_basis),0
         elif empstate in set([1,10]):
             if jasen:
@@ -1432,7 +1444,7 @@ class UnemploymentEnv_v12(gym.Env):
             netto=netto*12
 
             if self.include_emtr:
-                emtr_tilat=set([0,1,4,5,6,7,8,9,10,11,12,13,14,16])
+                emtr_tilat=set([0,1,4,5,6,7,8,9,10,11,12,13,14,16,17])
                 if employment_state in emtr_tilat:
                     printtaa=True
 
@@ -1585,7 +1597,7 @@ class UnemploymentEnv_v12(gym.Env):
             netto = netto1+netto2
 
             if self.include_emtr:
-                emtr_tilat=set([0,1,4,5,6,7,10,11,13,14,16])
+                emtr_tilat=set([0,1,4,5,6,7,10,11,13,14,16,17])
                 if employment_state in emtr_tilat:
                     printtaa=True
                     e0,e1,w0,w1,ow0,ow1 = self.setup_contrafactual(employment_state,wage,potential_wage,unempwage_basis,kassanjasen,unempwage)
@@ -2281,22 +2293,12 @@ class UnemploymentEnv_v12(gym.Env):
                 if jaljella: # jos ei kassanjäsen, ei voi olla jäljellä
                     employment_status = 0 # siirto ansiosidonnaiselle
                     if karenssia_jaljella < 0.01:
-                        if age < 25: # alle 25 vuotiaalle tiukemmat opiskeluvaateet
-                            studies = humancapital # self.comp_studenttime(is_spouse=is_spouse)
-                            if studies > 2.5 or alkanut_ansiosidonnainen>0: 
-                                if irtisanottu>0 or (alkanut_ansiosidonnainen>0 and not tulee_tyosta): # muuten ei oikeutta ansiopäivärahaan karenssin vuoksi
-                                    used_unemp_benefit += self.timestep
-                                    karenssia_jaljella=0.0
-                                else:
-                                    karenssia_jaljella = self.karenssi_kesto # työstä eroaminen ilman pätevää syytä
-                            else:
-                                karenssia_jaljella = 21/52 # max 21 viikkoa
+                        # ansiopäivärahassa ei odotusaikaa eikä koulutusvaatimusta; vain eroamisen karenssi
+                        if irtisanottu>0 or (alkanut_ansiosidonnainen>0 and not tulee_tyosta): # muuten ei oikeutta ansiopäivärahaan karenssin vuoksi
+                            used_unemp_benefit += self.timestep
+                            karenssia_jaljella = 0.0
                         else:
-                            if irtisanottu>0 or (alkanut_ansiosidonnainen>0 and not tulee_tyosta): # muuten ei oikeutta ansiopäivärahaan karenssi vuoksi
-                                used_unemp_benefit += self.timestep
-                                karenssia_jaljella = 0.0
-                            else:
-                                karenssia_jaljella = self.karenssi_kesto # työstä eroaminen ilman pätevää syytä
+                            karenssia_jaljella = self.karenssi_kesto # työstä eroaminen ilman pätevää syytä
                     alkanut_ansiosidonnainen = True
                 else: # kassan jäsen, mutta päivät loppu
                     if self.include_putki and age >= self.min_tyottputki_ika and tyoura >= self.tyohistoria_tyottputki:
@@ -2305,43 +2307,19 @@ class UnemploymentEnv_v12(gym.Env):
                         karenssia_jaljella=0.0
                         alkanut_ansiosidonnainen = True
                     else:
-                        if age < 25: # alle 25 vuotiaalle tiukemmat opiskeluvaateet
-                            studies = studies = humancapital # self.comp_studenttime(is_spouse=is_spouse)
-                            if studies > 2.5: 
-                                employment_status = 13 # siirto työmarkkinatuelle
-                                unempwage_basis=0
-                                alkanut_ansiosidonnainen = False
-                                karenssia_jaljella=0
-                            else:
-                                employment_status = 13 # siirto työmarkkinatuelle
-                                unempwage_basis=0
-                                alkanut_ansiosidonnainen = False
-                                karenssia_jaljella = 21/52 # 0.25 / 3 # 90 pv # ei enää näin kovia anneta
-                        else:
-                            employment_status = 13 # siirto työmarkkinatuelle
-                            unempwage_basis=0
-                            alkanut_ansiosidonnainen = False
-                            karenssia_jaljella=0
+                        # ansiopäivärahan enimmäisaika täynnä -> työmarkkinatuelle ilman odotusaikaa
+                        employment_status = 13 # siirto työmarkkinatuelle
+                        unempwage_basis=0
+                        alkanut_ansiosidonnainen = False
+                        karenssia_jaljella=0
 
             else:
                 employment_status = 13 # siirto työmarkkinatuelle
                 alkanut_ansiosidonnainen = False
                 unempwage_basis=0
                 if karenssia_jaljella<0.01:
-                    if age < 25: # alle 25 vuotiaalle tiukemmat opiskeluvaateet, and not estäväetuus ??
-                        studies = humancapital # self.comp_studenttime(is_spouse=is_spouse)
-                        if studies > 2.5: 
-                            if irtisanottu>0: # muuten ei oikeutta tm-tukeen karenssin vuoksi
-                                karenssia_jaljella = 0.0
-                            else:
-                                karenssia_jaljella = self.karenssi_kesto # työstä eroaminen ilman pätevää syytä
-                        else:
-                            karenssia_jaljella = 21/52 # max 21 viikkoa ~24 viikkoa
-                    else:
-                        if irtisanottu>0: # muuten ei oikeutta tm-tukeen karenssin vuoksi
-                            karenssia_jaljella = 0.0
-                        else:
-                            karenssia_jaljella = self.karenssi_kesto # työstä eroaminen ilman pätevää syytä
+                    karenssi = 0.0 if irtisanottu>0 else self.karenssi_kesto # työstä eroaminen ilman pätevää syytä
+                    karenssia_jaljella = max(karenssi,self.comp_tmtuki_odotusaika(humancapital,is_spouse))
 
             #time_in_state=0
             paid_wage=0
@@ -2353,6 +2331,19 @@ class UnemploymentEnv_v12(gym.Env):
         return employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,\
                used_unemp_benefit,pinkslip,unemp_after_ra,\
                unempwage_basis,alkanut_ansiosidonnainen,karenssia_jaljella,ove_paid,basis_wage
+
+    def comp_tmtuki_odotusaika(self,humancapital: float,is_spouse: bool) -> float:
+        '''
+        Työmarkkinatuen odotusaika (21 vk): henkilöllä ei ole ammatillista koulutusta (opiskeluaika
+        humancapital <= odotusaika_koulutusraja) eikä hän ole aiemmin ollut työttömyysturvalla (0, 4, 13),
+        jolloin odotusaika olisi jo kulunut. Ikä ei vaikuta.
+        '''
+        if humancapital > self.odotusaika_koulutusraja:
+            return 0.0
+        h = self.infostate.person(is_spouse)
+        if np.any(np.isin(h.states[:h.latest+1],(0,4,13))):
+            return 0.0
+        return self.tmtuki_odotusaika
 
     def update_karenssi(self,karenssia_jaljella: float):
         karenssia_jaljella=max(0,karenssia_jaljella-self.timestep)
@@ -2372,11 +2363,14 @@ class UnemploymentEnv_v12(gym.Env):
 
         return employment_status,pension,tyoelake,paid_wage,time_in_state,pinkslip,basis_wage,until_outsider,karenssia_jaljella
 
-    def move_to_svraha(self,old_paid_wage: float,age: float,pension: float,tyoelake: float,kansanelake: float,ove_paid: bool,is_spouse: bool,life_left: float,pinkslip: bool):
+    def move_to_svraha(self,old_paid_wage: float,age: float,pension: float,tyoelake: float,kansanelake: float,ove_paid: bool,is_spouse: bool,life_left: float,pinkslip: bool,
+                       from_state: int=-1):
         '''
-        Siirtymä sairaspäivärahalle aktiivista, ei eläkkeeltä
+        Siirtymä sairaspäivärahalle aktiivista, ei eläkkeeltä.
+
+        Työsuhteesta (SV_TYOSUHDE_TILAT, ml. isyysvapaa) tilaan 14, josta voi palata omaan työhön; muuten tilaan 17.
         '''
-        employment_status = 14 # sv-päiväraha
+        employment_status = 14 if from_state in self.SV_TYOSUHDE_TILAT else 17 # sv-päiväraha
         kansanelake = kansanelake * self.kelaindeksi
         basis_wage = self.infostate.comp_svpaivaraha_1v(self.infostate.person(is_spouse))
         paid_wage,pt_factor,_ = self.get_paid_wage(0,employment_status,0,old_paid_wage,0)
@@ -2387,12 +2381,14 @@ class UnemploymentEnv_v12(gym.Env):
 
         return employment_status,pension,kansanelake,tyoelake,paid_wage,time_in_state,ove_paid,basis_wage,until_disab,life_left,pinkslip
 
-    def move_to_disab(self,pension: float,old_paid_wage: float,age: float,unemp_after_ra: float,kansanelake: float,tyoelake: float,ove_paid: bool,has_spouse: bool,children_under18: int,is_spouse: bool,life_left: float,pinkslip: bool):
+    def move_to_disab(self,pension: float,old_paid_wage: float,age: float,unemp_after_ra: float,kansanelake: float,tyoelake: float,ove_paid: bool,has_spouse: bool,children_under18: int,is_spouse: bool,life_left: float,pinkslip: bool,
+                      from_state: int=-1):
         '''
-        Siirtymä työkyvyttämyyseläkkeelle aktiivista, ei eläkkeeltä
+        Siirtymä työkyvyttämyyseläkkeelle aktiivista, ei eläkkeeltä.
+        from_state: tila ennen sairastumista (ratkaisee, tullaanko tilaan 14 vai 17)
         '''
         if age<self.max_svbenefitage: # ensisijaisuusaika sv-päivärahaa
-            return self.move_to_svraha(old_paid_wage,age,pension,tyoelake,kansanelake,ove_paid,is_spouse,life_left,pinkslip)
+            return self.move_to_svraha(old_paid_wage,age,pension,tyoelake,kansanelake,ove_paid,is_spouse,life_left,pinkslip,from_state=from_state)
         else:
             return self.move_to_disab_state(pension,old_paid_wage,age,unemp_after_ra,kansanelake,tyoelake,ove_paid,has_spouse,children_under18,is_spouse,life_left)
 
@@ -2701,7 +2697,7 @@ class UnemploymentEnv_v12(gym.Env):
                     self.move_to_parttime(raw_wage,pt_action,pension,tyoelake,age,tyoura,time_in_state)
         elif action == 11: # tk
             employment_status,pension,kansanelake,tyoelake,paid_wage,time_in_state,ove_paid,basis_wage,until_disab,life_left,pinkslip=\
-                self.move_to_disab(pension,old_paid_wage,age,unemp_after_ra,kansanelake,tyoelake,ove_paid,has_spouse,children_under18,is_spouse,life_left,pinkslip)
+                self.move_to_disab(pension,old_paid_wage,age,unemp_after_ra,kansanelake,tyoelake,ove_paid,has_spouse,children_under18,is_spouse,life_left,pinkslip,from_state=p.empstate)
         else:
             raise ValueError('stay_unemployed')
 
@@ -2786,7 +2782,7 @@ class UnemploymentEnv_v12(gym.Env):
                     self.move_to_parttime(raw_wage,pt_action,pension,tyoelake,age,tyoura,time_in_state)
         elif action == 11: # tk
             employment_status,pension,kansanelake,tyoelake,paid_wage,time_in_state,ove_paid,basis_wage,until_disab,life_left,pinkslip=\
-                self.move_to_disab(pension,old_paid_wage,age,unemp_after_ra,kansanelake,tyoelake,ove_paid,has_spouse,children_under18,is_spouse,life_left,pinkslip)
+                self.move_to_disab(pension,old_paid_wage,age,unemp_after_ra,kansanelake,tyoelake,ove_paid,has_spouse,children_under18,is_spouse,life_left,pinkslip,from_state=p.empstate)
         else:
             raise ValueError('stay_tyomarkkinatuki')
 
@@ -2873,7 +2869,7 @@ class UnemploymentEnv_v12(gym.Env):
                     self.move_to_parttime(raw_wage,pt_action,pension,tyoelake,age,tyoura,time_in_state)
         elif action == 11: # tk
             employment_status,pension,kansanelake,tyoelake,paid_wage,time_in_state,ove_paid,basis_wage,until_disab,life_left,pinkslip=\
-                self.move_to_disab(pension,old_paid_wage,age,unemp_after_ra,kansanelake,tyoelake,ove_paid,has_spouse,children_under18,is_spouse,life_left,pinkslip)
+                self.move_to_disab(pension,old_paid_wage,age,unemp_after_ra,kansanelake,tyoelake,ove_paid,has_spouse,children_under18,is_spouse,life_left,pinkslip,from_state=p.empstate)
         else:
             print('error 1: ',action)
 
@@ -2963,7 +2959,7 @@ class UnemploymentEnv_v12(gym.Env):
                 tyoura += self.timestep
         elif action == 11: # tk
             employment_status,pension,kansanelake,tyoelake,paid_wage,time_in_state,ove_paid,basis_wage,until_disab,life_left,pinkslip=\
-                self.move_to_disab(pension,old_paid_wage,age,unemp_after_ra,kansanelake,tyoelake,ove_paid,has_spouse,children_under18,is_spouse,life_left,pinkslip)
+                self.move_to_disab(pension,old_paid_wage,age,unemp_after_ra,kansanelake,tyoelake,ove_paid,has_spouse,children_under18,is_spouse,life_left,pinkslip,from_state=p.empstate)
         else:
             print('error 12')
 
@@ -3127,7 +3123,7 @@ class UnemploymentEnv_v12(gym.Env):
                     self.move_to_parttime(raw_wage,pt_action,pension,tyoelake,age,tyoura,time_in_state)
             elif action == 11: # tk
                 employment_status,pension,kansanelake,tyoelake,paid_wage,time_in_state,ove_paid,basis_wage,until_disab,life_left,pinkslip=\
-                    self.move_to_disab(pension,old_paid_wage,age,unemp_after_ra,kansanelake,tyoelake,ove_paid,has_spouse,children_under18,is_spouse,life_left,pinkslip)
+                    self.move_to_disab(pension,old_paid_wage,age,unemp_after_ra,kansanelake,tyoelake,ove_paid,has_spouse,children_under18,is_spouse,life_left,pinkslip,from_state=p.empstate)
                 pinkslip = False
             else:
                 print('Error 21')
@@ -3180,7 +3176,7 @@ class UnemploymentEnv_v12(gym.Env):
                     self.move_to_parttime(raw_wage,pt_action,pension,tyoelake,age,tyoura,0)
             elif action == 11: # tk
                 employment_status,pension,kansanelake,tyoelake,paid_wage,time_in_state,ove_paid,basis_wage,until_disab,life_left,pinkslip=\
-                    self.move_to_disab(pension,old_paid_wage,age,unemp_after_ra,kansanelake,tyoelake,ove_paid,bool(has_spouse),children_under18,is_spouse,life_left,pinkslip)
+                    self.move_to_disab(pension,old_paid_wage,age,unemp_after_ra,kansanelake,tyoelake,ove_paid,bool(has_spouse),children_under18,is_spouse,life_left,pinkslip,from_state=p.empstate)
             else:
                 print('Error 23')
         else:
@@ -3244,7 +3240,7 @@ class UnemploymentEnv_v12(gym.Env):
                 self.move_to_parttime(raw_wage,pt_action,pension,tyoelake,age,tyoura,time_in_state)
         elif action == 11: # tk
             employment_status,pension,kansanelake,tyoelake,paid_wage,time_in_state,ove_paid,basis_wage,until_disab,life_left,pinkslip=\
-                self.move_to_disab(pension,old_paid_wage,age,unemp_after_ra,kansanelake,tyoelake,ove_paid,has_spouse,children_under18,is_spouse,life_left,pinkslip)
+                self.move_to_disab(pension,old_paid_wage,age,unemp_after_ra,kansanelake,tyoelake,ove_paid,has_spouse,children_under18,is_spouse,life_left,pinkslip,from_state=p.empstate)
         else:
             print('Error 25')
 
@@ -3320,7 +3316,7 @@ class UnemploymentEnv_v12(gym.Env):
                         self.move_to_parttime(raw_wage,pt_action,pension,tyoelake,age,tyoura,time_in_state)
                 elif action == 11: # tk
                     employment_status,pension,kansanelake,tyoelake,paid_wage,time_in_state,ove_paid,basis_wage,until_disab,life_left,pinkslip=\
-                        self.move_to_disab(pension,old_paid_wage,age,unemp_after_ra,kansanelake,tyoelake,ove_paid,has_spouse,children_under18,is_spouse,life_left,pinkslip)
+                        self.move_to_disab(pension,old_paid_wage,age,unemp_after_ra,kansanelake,tyoelake,ove_paid,has_spouse,children_under18,is_spouse,life_left,pinkslip,from_state=p.empstate)
                 else:
                     print('error 29: ',action)
 
@@ -3505,7 +3501,7 @@ class UnemploymentEnv_v12(gym.Env):
                 #    self.move_to_fulltime(wage,pt_action,pension,tyoelake,age,0,tyoura,pinkslip)
         elif action == 11: # tk
             employment_status,pension,kansanelake,tyoelake,paid_wage,time_in_state,ove_paid,basis_wage,until_disab,life_left,pinkslip=\
-                self.move_to_disab(pension,old_paid_wage,age,unemp_after_ra,kansanelake,tyoelake,ove_paid,has_spouse,children_under18,is_spouse,life_left,pinkslip)
+                self.move_to_disab(pension,old_paid_wage,age,unemp_after_ra,kansanelake,tyoelake,ove_paid,has_spouse,children_under18,is_spouse,life_left,pinkslip,from_state=p.empstate)
         else:
             print('error 12')
 
@@ -3598,7 +3594,7 @@ class UnemploymentEnv_v12(gym.Env):
             elif action == 11: # tk
                 if age < self.min_retirementage: #self.max_retirementage:
                     employment_status,pension,kansanelake,tyoelake,paid_wage,time_in_state,ove_paid,basis_wage,until_disab,life_left,pinkslip=\
-                        self.move_to_disab(pension,old_paid_wage,age,unemp_after_ra,kansanelake,tyoelake,ove_paid,has_spouse,children_under18,is_spouse,life_left,pinkslip)
+                        self.move_to_disab(pension,old_paid_wage,age,unemp_after_ra,kansanelake,tyoelake,ove_paid,has_spouse,children_under18,is_spouse,life_left,pinkslip,from_state=p.empstate)
                 else:
                     employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,ove_paid,basis_wage,until_student,until_outsider=\
                         self.move_to_retirement(pension,age,kansanelake,tyoelake,employment_status,
@@ -3616,7 +3612,14 @@ class UnemploymentEnv_v12(gym.Env):
 
     def stay_svpaivaraha(self,p: Person,action: int,age: float,sattuma,intage: int,children_under3: int,children_under18: int,has_spouse: bool) -> None:
         '''
-        Pysy sairauspäivärahalla (14)
+        Pysy sairauspäivärahalla: 14 (työsuhde) tai 17 (ei työsuhdetta).
+
+        Jakso päättyy 3 kk (osuus svpaivaraha_short3m) tai vuoden kuluttua. Vuoden jälkeen osa siirtyy
+        työkyvyttömyyseläkkeelle, muut valitsevat kokoaikatyön (0), osa-aikatyön (1) tai työttömyyden (2-4).
+        Tilasta 14 työhön paluu onnistuu todennäköisyydellä sv_tyohon_paluu_lyhyt/pitka; jos ei, henkilö
+        jää työttömäksi irtisanottuna (ei karenssia). Tilasta 17 työllistyminen on kuin työttömällä,
+        eikä työttömäksi jäämisestä seuraa karenssia, koska työsuhdetta ei ole.
+        Oma-aloitteinen työttömäksi jääminen tilasta 14 on työstä eroamista (karenssi, jos ei irtisanottu).
         '''
         # henkilön tila paikallisiksi muuttujiksi
         raw_wage,paid_wage,pt_action,employment_status,kansanelake = p.wage,p.paid_wage,p.pt_action,p.empstate,p.kansanelake
@@ -3644,9 +3647,7 @@ class UnemploymentEnv_v12(gym.Env):
                     self.move_to_retirement(pension,age,kansanelake,tyoelake,employment_status,
                         unemp_after_ra,all_acc=True,scale_acc=True,has_spouse=has_spouse,is_spouse=is_spouse)
             else:
-                # tähän myös siirtymä takaisin töihin?
-                time_in_state += self.timestep
-                employment_status = 14 # unchanged
+                time_in_state += self.timestep # employment_status (14 tai 17) ennallaan
                 tyoelake = tyoelake * self.elakeindeksi
         else:
             if (not exit and sattuma[5]<self.svpaivaraha_disabilityrate[intage,g]) or action == 11:
@@ -3656,12 +3657,21 @@ class UnemploymentEnv_v12(gym.Env):
                 until_outsider = self.comp_time_to_outsider(14,age,g,has_spouse,prefnoise=prefnoise) # state 0 is not 11
                 until_student = self.comp_time_to_study(0,age,g)
 
-                if (action in {0}) and self.unemp_limit_reemp:
-                    if sattuma[7]>self.unemp_reemp_pt_prob[intage,g] and self.randomness: # here we use part-time probability to compensate for the lack of knowledge about employment status
-                        action = 2
-                elif (action in (1,5)) and self.unemp_limit_reemp:
-                    if sattuma[7]>self.unemp_reemp_pt_prob[intage,g] and self.randomness:
-                        action = 2
+                tyosuhde = employment_status == 14 # 14: oma työpaikka, johon palata; 17: ei työsuhdetta
+                pakotettu = False # työhön paluu tai työllistyminen ei onnistunut -> työttömäksi ilman karenssia
+                if self.unemp_limit_reemp and self.randomness and action in {0,1}:
+                    if tyosuhde:
+                        paluu = self.sv_tyohon_paluu_lyhyt if exit else self.sv_tyohon_paluu_pitka
+                        if sattuma[7] >= paluu:
+                            action,pakotettu,pinkslip = 2,True,True # työsuhde päättyi sairauden aikana
+                    elif action == 0:
+                        if not self.under_unemp_ft_reemp_rate(intage,g,tyoura,sattuma[7]):
+                            if self.under_unemp_pt_reemp_rate(intage,g,tyoura,sattuma[7]):
+                                action = 1
+                            else:
+                                action,pakotettu = 2,True
+                    elif not self.under_unemp_pt_reemp_rate(intage,g,tyoura,sattuma[7]):
+                        action,pakotettu = 2,True
 
                 if action == 0: #
                     employment_status,pension,tyoelake,paid_wage,time_in_state,tyoura,pinkslip,basis_wage=\
@@ -3680,14 +3690,14 @@ class UnemploymentEnv_v12(gym.Env):
                             used_unemp_benefit,pinkslip,unemp_after_ra,unempwage_basis,\
                             alkanut_ansiosidonnainen,karenssia_jaljella,ove_paid,basis_wage=\
                             self.move_to_unemp(pension,old_paid_wage,age,kansanelake,tyoelake,toe,toekesto,pinkslip,tyoura,
-                                used_unemp_benefit,unemp_after_ra,unempwage,unempwage_basis,alkanut_ansiosidonnainen,toe58,ove_paid,has_spouse,is_spouse,humancapital,karenssia_jaljella)
+                                used_unemp_benefit,unemp_after_ra,unempwage,unempwage_basis,alkanut_ansiosidonnainen,toe58,ove_paid,has_spouse,is_spouse,humancapital,karenssia_jaljella,tulee_tyosta=tyosuhde)
                 elif action == 2: #
                     #pinkslip = True  # ei karenssia
                     employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,\
                         used_unemp_benefit,pinkslip,unemp_after_ra,unempwage_basis,\
                         alkanut_ansiosidonnainen,karenssia_jaljella,ove_paid,basis_wage=\
                         self.move_to_unemp(pension,old_paid_wage,age,kansanelake,tyoelake,toe,toekesto,pinkslip,tyoura,
-                            used_unemp_benefit,unemp_after_ra,unempwage,unempwage_basis,alkanut_ansiosidonnainen,toe58,ove_paid,has_spouse,is_spouse,humancapital,karenssia_jaljella)
+                            used_unemp_benefit,unemp_after_ra,unempwage,unempwage_basis,alkanut_ansiosidonnainen,toe58,ove_paid,has_spouse,is_spouse,humancapital,karenssia_jaljella,tulee_tyosta=tyosuhde)
                 elif action == 4:
                     if age >= self.min_retirementage:
                         employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,ove_paid,basis_wage,until_student,until_outsider=\
@@ -3699,12 +3709,14 @@ class UnemploymentEnv_v12(gym.Env):
                             used_unemp_benefit,pinkslip,unemp_after_ra,unempwage_basis,\
                             alkanut_ansiosidonnainen,karenssia_jaljella,ove_paid,basis_wage=\
                             self.move_to_unemp(pension,old_paid_wage,age,kansanelake,tyoelake,toe,toekesto,pinkslip,tyoura,
-                                used_unemp_benefit,unemp_after_ra,unempwage,unempwage_basis,alkanut_ansiosidonnainen,toe58,ove_paid,has_spouse,is_spouse,humancapital,karenssia_jaljella)
+                                used_unemp_benefit,unemp_after_ra,unempwage,unempwage_basis,alkanut_ansiosidonnainen,toe58,ove_paid,has_spouse,is_spouse,humancapital,karenssia_jaljella,tulee_tyosta=tyosuhde)
                 elif action == 1: #
                     employment_status,pension,tyoelake,paid_wage,time_in_state,tyoura,pinkslip,basis_wage=\
                         self.move_to_parttime(raw_wage,pt_action,pension,tyoelake,age,tyoura,time_in_state)
                 else:
                     print('error 19: ',action)
+                if employment_status in {0,4,13} and (pakotettu or not tyosuhde):
+                    karenssia_jaljella = 0 # ei eroa työstä
                 until_disab = self.comp_until_disab(g,age,employment_status)
 
         # kirjoitetaan tila takaisin henkilölle
@@ -3777,6 +3789,9 @@ class UnemploymentEnv_v12(gym.Env):
         elif empstate==14:
             #wage=wage
             benefitbasis=main_basis_wage
+        elif empstate==17:
+            wage=0
+            benefitbasis=main_basis_wage
         elif empstate==15:
             wage=0
             benefitbasis=0
@@ -3837,6 +3852,9 @@ class UnemploymentEnv_v12(gym.Env):
         elif spouse_empstate==14:
             puoliso_palkka=spouse_wage
             spouse_benefitbasis=spouse_basis_wage
+        elif spouse_empstate==17:
+            puoliso_palkka=0
+            spouse_benefitbasis=spouse_basis_wage
         elif spouse_empstate==15:
             puoliso_palkka=0
             spouse_benefitbasis=0
@@ -3882,11 +3900,6 @@ class UnemploymentEnv_v12(gym.Env):
                 pension = pension*self.palkkakerroin+acc*wage
             else:
                 pension = pension*self.palkkakerroin
-        elif state in {16}:
-            if age<self.max_retirementage:
-                pension = pension*self.palkkakerroin+acc*wage
-            else:
-                pension = pension*self.palkkakerroin
         elif state in {5,6,16}:
             acc = self.acc_family
 
@@ -3899,7 +3912,7 @@ class UnemploymentEnv_v12(gym.Env):
                 pension = pension*self.palkkakerroin+acc*self.accbasis_kht
             else:
                 pension = pension*self.palkkakerroin
-        elif state == 14:
+        elif state in {14,17}:
             if age<self.max_retirementage:
                 pension = pension*self.palkkakerroin+acc*wage*self.acc_sv
             else:
@@ -3947,7 +3960,7 @@ class UnemploymentEnv_v12(gym.Env):
             pension = self.pension_accrual(age,0,pension,state=employment_status)
         elif employment_status==13:
             pension = self.pension_accrual(age,0,pension,state=employment_status)
-        elif employment_status==14:
+        elif employment_status in {14,17}:
             pension = self.pension_accrual(age,basis_wage,pension,state=employment_status)
         
         return pension
@@ -3986,7 +3999,7 @@ class UnemploymentEnv_v12(gym.Env):
             wage_reduction=min(1.0,wage_reduction+self.salary_const_khh)
         elif state in set([2]): # kotihoidontuki tai ve tai tk
             wage_reduction=min(1.0,wage_reduction+self.salary_const_retirement)
-        elif state in {14}: # sairaspäiväraha
+        elif state in {14,17}: # sairaspäiväraha
             wage_reduction=min(1.0,wage_reduction+self.salary_const_svpaiva[g])
         elif state in {15}: # ei muutosta
             wage_reduction=wage_reduction
@@ -4077,7 +4090,7 @@ class UnemploymentEnv_v12(gym.Env):
             wage_reduction = self.step_wage_reduction_baseline(min_reduction,-self.salary_const_khh-wr_age,wage_reduction) 
         elif state in {2}: # ve
             wage_reduction = self.step_wage_reduction_baseline(min_reduction,-self.salary_const_retirement-wr_age,wage_reduction) 
-        elif state in {14}: # sairaspäiväraha
+        elif state in {14,17}: # sairaspäiväraha
             if age<50:
                 wage_reduction = self.step_wage_reduction_baseline(min_reduction,-self.salary_const_svpaiva[g],wage_reduction) 
             else:
@@ -4348,7 +4361,7 @@ class UnemploymentEnv_v12(gym.Env):
                     m.empstate,m.pension,m.wage,m.tis,puoliso,m.tyoelake_maksussa,m.kansanelake,m.basis_wage,m.humancapital=\
                         self.move_to_deceiced()
                     m.moved = True
-                elif m.until_disab <= 0 and m.empstate not in {3,14,15}:
+                elif m.until_disab <= 0 and m.empstate not in {3,14,15,17}:
                     emp_action=11 # disability
                 elif m.until_student <= 0.0 and m.empstate in {0,1,4,10,13} and age<self.min_retirementage and not m.moved: # opiskelu sisään, not in set([2,3,5,6,7,8,9,11,12,15]):
                     m.empstate,m.paid_wage,m.pension,m.tyoelake_maksussa,m.tis,m.pinkslip,m.basis_wage,m.until_student,m.karenssia_jaljella,m.pt_factor=\
@@ -4371,7 +4384,7 @@ class UnemploymentEnv_v12(gym.Env):
                     s.empstate,s.pension,s.wage,s.tis,puoliso,s.tyoelake_maksussa,s.kansanelake,s.basis_wage,s.humancapital=\
                         self.move_to_deceiced()
                     s.moved = True
-                elif s.until_disab <= 0 and s.empstate not in {3,14,15}:
+                elif s.until_disab <= 0 and s.empstate not in {3,14,15,17}:
                     spou_action=11 # disability
                 elif s.until_student <= 0.0 and s.empstate in {0,1,4,10,13} and age<self.min_retirementage and not s.moved: # opiskelu sisään, not in set([2,3,5,6,7,8,9,11,12,15]):
                     s.empstate,s.paid_wage,s.pension,s.tyoelake_maksussa,s.tis,s.pinkslip,s.basis_wage,s.until_student,s.karenssia_jaljella,s.pt_factor=\
@@ -4639,12 +4652,12 @@ class UnemploymentEnv_v12(gym.Env):
         if spouse_empstate != 15:
             spouse_life_left -= self.timestep
 
-        if main_empstate not in {3,14,15}:
+        if main_empstate not in {3,14,15,17}:
             main_until_disab -= self.timestep
             main_until_student -= self.timestep
             main_until_outsider -= self.timestep
 
-        if spouse_empstate not in {3,14,15}:
+        if spouse_empstate not in {3,14,15,17}:
             spouse_until_disab -= self.timestep
             spouse_until_student -= self.timestep
             spouse_until_outsider -= self.timestep
@@ -4733,8 +4746,8 @@ class UnemploymentEnv_v12(gym.Env):
         #self.workfactor_w = 0.91
 
         # 2024 sopiva
-        self.workfactor_m = 1.50 # 45
-        self.workfactor_w = 1.35 # 23
+        self.workfactor_m = 1.55 # 45
+        self.workfactor_w = 1.25 # 23
 
         self.max_reduction_sigma = 0.60
 
@@ -4785,7 +4798,7 @@ class UnemploymentEnv_v12(gym.Env):
         self.men_kappa_pinkslip_middle = -0.150
         self.men_kappa_pinkslip_elderly = -0.100
         self.men_kappa_pinkslip_putki = -0.400
-        self.men_kappa_param =  self.workfactor_m * np.array([-0.250, -0.300, -0.370, -0.530, -0.650, -1.000 ]) # np.array([-0.410, -0.450, -0.470, -0.500, -0.590, -1.650 ]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
+        self.men_kappa_param =  self.workfactor_m * np.array([-0.270, -0.310, -0.380, -0.530, -0.650, -1.000 ]) # np.array([-0.410, -0.450, -0.470, -0.500, -0.590, -1.650 ]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
         self.men_kappa_breadwinner = 0.9 * self.men_kappa_param
         self.men_student_kappa_param = np.array([0.0, 0.0, 0.0, -100.0, -100.0, -100.0]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
 
@@ -4811,7 +4824,7 @@ class UnemploymentEnv_v12(gym.Env):
         self.women_kappa_pinkslip_middle = -0.100
         self.women_kappa_pinkslip_elderly = -0.050
         self.women_kappa_pinkslip_putki = -0.100
-        self.women_kappa_param = self.workfactor_w * np.array([-0.250, -0.300, -0.370, -0.530, -0.650, -1.000]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
+        self.women_kappa_param = self.workfactor_w * np.array([-0.270, -0.310, -0.380, -0.530, -0.650, -1.000]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
         self.women_kappa_breadwinner = 0.95 * self.women_kappa_param
         self.women_student_kappa_param = np.array([0.0, 0.0, 0.0, -100.0, -100.0, -100.0]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
 
@@ -5018,7 +5031,7 @@ class UnemploymentEnv_v12(gym.Env):
             kappa = 0 
         elif employment_state == 12:
             kappa = self.kappa_student  # + kappa_tyo
-        elif employment_state == 14:
+        elif employment_state in {14,17}:
             kappa = -self.kappa_svpaivaraha 
         else: # states 3, 5, 6, 15, 16
             kappa = 0 
@@ -5760,7 +5773,7 @@ class UnemploymentEnv_v12(gym.Env):
         next_paid_wage,pt_factor,_ = self.get_paid_wage(v('next_wage'),emp,pt_act,v('paid_wage'),v('time_in_state'))
         kappa = self.log_get_kappa(d['age'],v('g'),emp,v('pink'),pt_factor,d['children_under3'],d['children_under7'],d['puoliso'],other_emp,v('prefnoise'))
 
-        if emp in {0,1,4,5,6,7,10,13,14,16}:
+        if emp in {0,1,4,5,6,7,10,13,14,16,17}:
             var = f' wb {v("basis_wage"):.0f}'
         elif emp in {2,3,8,9}:
             var = f' pd_k {v("kansanelake"):.0f}'
@@ -5943,7 +5956,7 @@ class UnemploymentEnv_v12(gym.Env):
     def get_statenames(self):
         return ['Unemployed, earnings-related','Employed','Retired','Disabled','Unemployed, pipe','Motherleave','Fatherleave','Home care support','Retired, part-time work',
                 'Retired, full-time work','Part-time word','Outsider','Student','Uneemployed, basic','Sickleave','Deceiced',
-                'Motherleave, no job']
+                'Motherleave, no job','Sickleave, no job']
 
     def dim_action(self,state):
         emp,g,pension,raw_wage,age,time_in_state,paid_pension,pink,toe,toekesto,tyohist,used_unemp_benefit,\
