@@ -76,4 +76,7 @@ class Person:
     hist: Optional[PersonHistory] = None
 
     def as_dict(self) -> dict:
+        '''
+        Henkilön kentät sanakirjana (ilman historiaviittausta).
+        '''
         return {f.name: getattr(self,f.name) for f in fields(self) if f.name != 'hist'}

@@ -300,6 +300,9 @@ class UnemploymentEnv_v12(gym.Env):
             self.test_swap(n=10)
 
     def map_save_action(self,sav_act: int) -> float:
+        '''
+        Muuntaa säästämistoiminnon indeksin säästöasteeksi (keskikohta = 0).
+        '''
         if sav_act>0:
             s=(sav_act-self.mid_sav_act)/100*2
         else:
@@ -308,8 +311,10 @@ class UnemploymentEnv_v12(gym.Env):
         return s
 
     def setup_parttime_actions(self,debug: bool = False):
+        '''
+        Työaikavaihtoehdot (osuus 40 h:sta) kullekin työmarkkinatilalle; työn ulkopuolisissa tiloissa nolla.
+        '''
         actions=np.zeros((self.n_empl,3))
-        #actions=np.zeros((17,3))
         if debug:
             work_actions=np.array([40/40,40/40,40/40])
             parttimework_actions=np.array([20/40,20/40,20/40])
@@ -356,6 +361,10 @@ class UnemploymentEnv_v12(gym.Env):
 
     def setup_default_params(self):
         # käytetäänkä exp/log-muunnosta tiloissa vai ei?
+        '''
+        Asettaa ympäristön oletusparametrit (työttömyysturva, eläkkeet, vapaat, mallin valinnat).
+        set_parameters voi ylikirjoittaa ne.
+        '''
         self.dis_ratio=0
         self.nnn=0
 
@@ -481,6 +490,9 @@ class UnemploymentEnv_v12(gym.Env):
         self.plottkdebug=False
 
     def set_annual_params(self,year: int) -> None:
+        '''
+        Vuosikohtaiset parametrit: inflaatio- ja palkkaindeksit, työssäoloehdon rajat, asumismenot ja lisäpäivien ikäraja.
+        '''
         inflation_raw = self.rates.get_inflation()
         self.inflation = np.cumprod(inflation_raw)
         self.inflationfactor = self.inflation[year-2018]
@@ -545,6 +557,9 @@ class UnemploymentEnv_v12(gym.Env):
             self.min_tyottputki_ika=putkiika[year-2018] # vuotta. Ikä, jonka täytyttyä pääsee putkeen
 
     def set_retirementage(self,year: int) -> None:
+        '''
+        Asettaa vuoden alimman ja ylimmän vanhuuseläkeiän, lisäpäivien eläkeiän ja osittaisen varhennetun vanhuuseläkkeen iän.
+        '''
         if year==2018:
             self.min_retirementage_putki=62.0
             self.min_retirementage=63.25
@@ -818,6 +833,9 @@ class UnemploymentEnv_v12(gym.Env):
 
     def laske_elinaikakerroin(self,age: int) -> float:
         # keskiarvoistettu kuolemanvaaraluku 2 desimaalilla 2024
+        '''
+        Elinaikakerroin vuoden 2024 kuolleisuudella (62 v elinaikaodote 2 %:n diskonttokorolla suhteessa vuoden 2009 tasoon).
+        '''
         kuolleisuus_2024 = np.array([1.96,0.19,0.13,0.12,0.06,0.06,0.07,0.05,0.04,0.06,0.06,0.07,0.07,0.09,0.15,0.16,0.25,0.36,0.53,0.51,0.51,0.61,0.66,0.53,0.57,0.56,0.62,0.56,0.56,0.59,0.64,0.64,0.70,0.59,0.71,0.80,0.84,0.87,0.87,0.94,1.04,1.13,1.23,1.27,1.43,1.47,1.64,1.86,2.15,2.30,2.47,2.65,2.99,3.10,3.51,3.87,4.19,4.60,5.03,5.83,6.16,6.75,7.61,7.95,9.26,9.95,10.76,11.37,13.10,13.90,15.30,16.55,18.54,20.18,22.26,24.53,27.05,29.42,33.24,37.13,42.64,47.89,55.69,60.69,68.76,79.13,89.77,102.70,113.42,127.23,146.92,167.31,186.54,206.10,229.40,251.65,281.40,301.55,335.72,330.13,1000])
         l62 = 1.0
         lx = 1.0
@@ -836,6 +854,9 @@ class UnemploymentEnv_v12(gym.Env):
 
     def laske_EAL(self,comp_age: int) -> float:
         # keskiarvoistettu kuolemanvaaraluku 2 desimaalilla 2024
+        '''
+        Diskontattu (2 %) elinaikaodote iästä comp_age alkaen vuoden 2024 kuolleisuudella.
+        '''
         kuolleisuus_2024 = np.array([1.96,0.19,0.13,0.12,0.06,0.06,0.07,0.05,0.04,0.06,0.06,0.07,0.07,0.09,0.15,0.16,0.25,0.36,0.53,0.51,0.51,0.61,0.66,0.53,0.57,0.56,0.62,0.56,0.56,0.59,0.64,0.64,0.70,0.59,0.71,0.80,0.84,0.87,0.87,0.94,1.04,1.13,1.23,1.27,1.43,1.47,1.64,1.86,2.15,2.30,2.47,2.65,2.99,3.10,3.51,3.87,4.19,4.60,5.03,5.83,6.16,6.75,7.61,7.95,9.26,9.95,10.76,11.37,13.10,13.90,15.30,16.55,18.54,20.18,22.26,24.53,27.05,29.42,33.24,37.13,42.64,47.89,55.69,60.69,68.76,79.13,89.77,102.70,113.42,127.23,146.92,167.31,186.54,206.10,229.40,251.65,281.40,301.55,335.72,330.13,1000])
         l65 = 1.0
         lx = 1.0
@@ -851,12 +872,18 @@ class UnemploymentEnv_v12(gym.Env):
 
     def laske_elinaikakerroin70(self) -> float:
         # keskiarvoistettu kuolemanvaaraluku 2 desimaalilla 2024
+        '''
+        Elinaikakerroin skenaariossa, jossa eläkeikä on 70 v: EAL(65)/EAL(70).
+        '''
         kuolleisuus_2024 = np.array([1.96,0.19,0.13,0.12,0.06,0.06,0.07,0.05,0.04,0.06,0.06,0.07,0.07,0.09,0.15,0.16,0.25,0.36,0.53,0.51,0.51,0.61,0.66,0.53,0.57,0.56,0.62,0.56,0.56,0.59,0.64,0.64,0.70,0.59,0.71,0.80,0.84,0.87,0.87,0.94,1.04,1.13,1.23,1.27,1.43,1.47,1.64,1.86,2.15,2.30,2.47,2.65,2.99,3.10,3.51,3.87,4.19,4.60,5.03,5.83,6.16,6.75,7.61,7.95,9.26,9.95,10.76,11.37,13.10,13.90,15.30,16.55,18.54,20.18,22.26,24.53,27.05,29.42,33.24,37.13,42.64,47.89,55.69,60.69,68.76,79.13,89.77,102.70,113.42,127.23,146.92,167.31,186.54,206.10,229.40,251.65,281.40,301.55,335.72,330.13,1000])
         EAK = self.laske_EAL(65) / self.laske_EAL(70)
 
         return EAK
 
     def test_birth(self,reps: int=1000,scale=1.0):
+        '''
+        Testi: simuloi syntyvyysintensiteetillä (kerrottuna scale:lla) syntyneiden määrät ryhmittäin ja tulostaa ne.
+        '''
         npv0=np.zeros(self.n_groups)
 
         orig = self.birth_intensity.copy()
@@ -964,6 +991,9 @@ class UnemploymentEnv_v12(gym.Env):
     def setup_children(self,p : dict,puoliso: int,employment_state: int,spouse_empstate: int,
                     children_under3: int,children_under7: int,children_under18: int,lapsikorotus_lapsia: int) -> None:
         # tässä ei alku+, koska lapset yhteisiä
+        '''
+        Asettaa etuuslaskennan sanakirjaan lasten määrät ja päivähoidossa olevat lapset vanhempien tilojen mukaan.
+        '''
         if puoliso>0:
             p['lapsia'] = children_under18
             p['lapsia_paivahoidossa'] = children_under7
@@ -1017,6 +1047,9 @@ class UnemploymentEnv_v12(gym.Env):
                 p['saa_elatustukea'] = 0
 
     def initial_benefits_p(self):
+        '''
+        Etuuslaskennan perussanakirja: vuosikohtaiset asetukset (suojaosat, lapsikorotukset, kuntaryhmä).
+        '''
         p={}
 
         p['veromalli'] = 0
@@ -1059,6 +1092,10 @@ class UnemploymentEnv_v12(gym.Env):
     def setup_benefits(self,wage: float,benefitbasis: float,kansanelake: float,tyoelake: float,employment_state: int,pt_state: int,
                     time_in_state: float,age: float,used_unemp_benefit: float,children_under3: int,children_under7: int,children_under18: int,puoliso: int=0,
                     irtisanottu: int= 0,karenssia_jaljella: float= 0,p2: Optional[dict] = None,alku='omat_',puolisoalku='puoliso_') -> dict:
+        '''
+        Täyttää yhden henkilön (alku = '' tai 'puoliso_') etuuslaskennan syötteet työmarkkinatilan mukaan:
+        palkka, etuuden peruste, eläkkeet, työttömyysturva, karenssi ja vapaat.
+        '''
         if p2 is not None:
             p = p2.copy()
         else:
@@ -1312,6 +1349,9 @@ class UnemploymentEnv_v12(gym.Env):
         return p
 
     def setup_asumismenot(self,employment_state: int,puoliso: int,spouse_empstate: int,children_under18: int,p : dict) -> None:
+        '''
+        Asumismenot toimeentulotukea ja asumistukea varten tilojen, puolisoiden ja lasten mukaan.
+        '''
         puolisokerroin=0.75
         if employment_state==12: # opiskelija
             if puoliso>0:
@@ -1394,6 +1434,9 @@ class UnemploymentEnv_v12(gym.Env):
             spouse_empstate: int,spouse_pt_state: int,spouse_time_in_state: float,puoliso_used_unemp_benefit: float,
             puoliso_irtisanottu: int,puoliso_karenssia_jaljella: float):
 
+        '''
+        Etuuslaskennan syötteet pariskunnalle: molempien henkilöiden tiedot, yhteiset asumismenot ja lapset.
+        '''
         p = self.setup_benefits(wage,benefitbasis,main_kansanelake,main_tyoelake,main_employment_state,main_pt_state,main_time_in_state,age,main_used_unemp_benefit,
             children_under3,children_under7,children_under18,puoliso=1,
             irtisanottu=main_irtisanottu,karenssia_jaljella=karenssia_jaljella,alku='')
@@ -1679,6 +1722,9 @@ class UnemploymentEnv_v12(gym.Env):
     #    '''
         #self.np_random, seed = seeding.np_random(seed)
 
+        '''
+        Gym-rajapinnan mukainen siemen: alustaa siirtymien ja alkutilan satunnaisluvut.
+        '''
         self.env_seed(move_seed=seed, init_seed=seed)
 
         return [seed]
@@ -1739,343 +1785,341 @@ class UnemploymentEnv_v12(gym.Env):
 #
 #############################
 
-    def move_to_parttime(self,raw_wage: float,pt_action: int,pension: float,tyoelake: float,
-                        age: float,tyoura: float,time_in_state: float,
-                        has_spouse: bool = False,is_spouse: bool = False):
+    def move_to_parttime(self, p: Person, age: float) -> None:
         '''
         Siirtymä osa-aikaiseen työskentelyyn
+        Päivittää henkilön p paikallaan.
         '''
-        employment_status = 10 # switch to part-time work
-        paid_wage,pt_factor,_ = self.get_paid_wage(raw_wage,employment_status,pt_action)
-        tyoura += self.timestep
-        time_in_state = self.timestep
-        pinkslip = False
-        tyoelake = tyoelake * self.elakeindeksi
-        basis_wage=0
+        p.empstate = 10 # switch to part-time work
+        p.paid_wage,pt_factor,_ = self.get_paid_wage(p.wage,p.empstate,p.pt_action)
+        p.tyoura += self.timestep
+        p.tis = self.timestep
+        p.pinkslip = False
+        p.tyoelake_maksussa = p.tyoelake_maksussa * self.elakeindeksi
+        p.basis_wage=0
 
-        return employment_status,pension,tyoelake,paid_wage,time_in_state,tyoura,pinkslip,basis_wage
 
-    def move_to_fulltime(self,raw_wage: float,pt_action: int,pension: float,tyoelake: float,age: float,time_in_state: float,tyoura: float,pinkslip: bool,
-                    has_spouse:bool =False,is_spouse:bool =False):
+    def move_to_fulltime(self, p: Person, age: float) -> None:
         '''
         Siirtymä täysiaikaiseen työskentelyyn
+        Päivittää henkilön p paikallaan.
         '''
-        employment_status = 1 # töihin
-        pinkslip = False
-        paid_wage,_,_ = self.get_paid_wage(raw_wage,employment_status,pt_action)
-        tyoura += self.timestep
-        time_in_state = self.timestep
-        tyoelake=tyoelake*self.elakeindeksi
-        basis_wage=0
+        p.empstate = 1 # töihin
+        p.pinkslip = False
+        p.paid_wage,_,_ = self.get_paid_wage(p.wage,p.empstate,p.pt_action)
+        p.tyoura += self.timestep
+        p.tis = self.timestep
+        p.tyoelake_maksussa=p.tyoelake_maksussa*self.elakeindeksi
+        p.basis_wage=0
 
-        return employment_status,pension,tyoelake,paid_wage,time_in_state,tyoura,pinkslip,basis_wage
 
-    def move_to_oa_fulltime(self,wage: float,pt_action: int,pension: float,age: float,kansanelake: float,
-            tyoelake: float,employment_status: int,unemp_after_ra: float,scale_acc:bool =True,has_spouse: bool=False,is_spouse:bool =False):
+    def move_to_oa_fulltime(self, p: Person, wage: float, age: float, unemp_after_ra: float, scale_acc: bool = True, has_spouse: bool = False) -> None:
         '''
         Siirtymä vanhuuseläkkeelle
+        Päivittää henkilön p paikallaan.
         '''
-        basis_wage=0
+        p.basis_wage=0
 
         if age >= self.min_retirementage:
-            if employment_status in set([2,8,9]): # ve, ve+työ, ve+osatyö
-                tyoelake = self.elakeindeksi*tyoelake
-                kansanelake = kansanelake * self.kelaindeksi
-                employment_status = 9
-                paid_wage,pt_factor,_ = self.get_paid_wage(wage,employment_status,pt_action)
-            elif employment_status==3:
+            if p.empstate in set([2,8,9]): # ve, ve+työ, ve+osatyö
+                p.tyoelake_maksussa = self.elakeindeksi*p.tyoelake_maksussa
+                p.kansanelake = p.kansanelake * self.kelaindeksi
+                p.empstate = 9
+                p.paid_wage,pt_factor,_ = self.get_paid_wage(wage,p.empstate,p.pt_action)
+            elif p.empstate==3:
                 raise ValueError('error: moved from disability to oa_fulltime')
-                paid_wage = -1
-            elif employment_status==4:
+                p.paid_wage = -1
+            elif p.empstate==4:
                 # lykkäyskorotus
-                tyoelake = tyoelake*self.elakeindeksi + pension
+                p.tyoelake_maksussa = p.tyoelake_maksussa*self.elakeindeksi + p.pension
                 if self.include_kansanelake:
                     # vähentämätön kansaneläke
-                    kansanelake = self.ben.laske_kansanelake(age,tyoelake*self.elinaikakerroin/12,1-has_spouse,disability=True)*12 # ben-modulissa palkat kk-tasolla
+                    p.kansanelake = self.ben.laske_kansanelake(age,p.tyoelake_maksussa*self.elinaikakerroin/12,1-has_spouse,disability=True)*12 # ben-modulissa palkat kk-tasolla
                     if self.plotdebug:
-                        print('tyoelake',tyoelake,'kansanelake',kansanelake)
+                        print('tyoelake',p.tyoelake_maksussa,'kansanelake',p.kansanelake)
                 else:
-                    kansanelake = 0
+                    p.kansanelake = 0
                 # lykkäys ei vähennä kansaneläkettä
-                tyoelake += (self.scale_pension(pension,age,scale=scale_acc,unemp_after_ra=unemp_after_ra) - pension)
-                pension=0
+                p.tyoelake_maksussa += (self.scale_pension(p.pension,age,scale=scale_acc,unemp_after_ra=unemp_after_ra) - p.pension)
+                p.pension=0
                 unemp_after_ra = 0
-                employment_status = 9
-                paid_wage,pt_factor,_ = self.get_paid_wage(wage,employment_status,pt_action)
+                p.empstate = 9
+                p.paid_wage,pt_factor,_ = self.get_paid_wage(wage,p.empstate,p.pt_action)
             else:
                 # lykkäyskorotus
-                tyoelake = tyoelake*self.elakeindeksi + pension
+                p.tyoelake_maksussa = p.tyoelake_maksussa*self.elakeindeksi + p.pension
                 if self.include_kansanelake:
-                    kansanelake = self.ben.laske_kansanelake(age,tyoelake*self.elinaikakerroin/12,1-has_spouse)*12 # ben-modulissa palkat kk-tasolla
+                    p.kansanelake = self.ben.laske_kansanelake(age,p.tyoelake_maksussa*self.elinaikakerroin/12,1-has_spouse)*12 # ben-modulissa palkat kk-tasolla
                     if self.plotdebug:
-                        print('tyoelake',tyoelake,'kansanelake',kansanelake)
+                        print('tyoelake',p.tyoelake_maksussa,'kansanelake',p.kansanelake)
                 else:
-                    kansanelake = 0
+                    p.kansanelake = 0
                 # lykkäys ei vähennä kansaneläkettä
-                tyoelake += (self.scale_pension(pension,age,scale=scale_acc,unemp_after_ra=unemp_after_ra) - pension)
-                pension=0
+                p.tyoelake_maksussa += (self.scale_pension(p.pension,age,scale=scale_acc,unemp_after_ra=unemp_after_ra) - p.pension)
+                p.pension=0
                 unemp_after_ra = 0
-                employment_status = 9
-                paid_wage,pt_factor,_ = self.get_paid_wage(wage,employment_status,pt_action)
+                p.empstate = 9
+                p.paid_wage,pt_factor,_ = self.get_paid_wage(wage,p.empstate,p.pt_action)
 
-            if paid_wage<1.0:
-                print(f'state {employment_status} wage {wage} paid_wage {paid_wage} age {age} is_spouse {is_spouse}')
+            if p.paid_wage<1.0:
+                print(f'state {p.empstate} wage {wage} paid_wage {p.paid_wage} age {age} is_spouse {p.is_spouse}')
                 self.render()
 
-            time_in_state = self.timestep
+            p.tis = self.timestep
             alkanut_ansiosidonnainen = 0
-            ove_paid = False
+            p.ove_paid = False
         else: # työvoiman ulkopuolella
-            time_in_state=0
-            employment_status = 2
+            p.tis=0
+            p.empstate = 2
             wage=0
-            time_in_state += self.timestep
-            ove_paid = False
-            paid_wage=0
+            p.tis += self.timestep
+            p.ove_paid = False
+            p.paid_wage=0
 
-        return employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,ove_paid,basis_wage
 
-    def move_to_student(self,wage: float,pt_action: int,pension: float,tyoelake: float,age: float,time_in_state: float,tyoura: float,pinkslip: bool,g: int,karenssia_jaljella: float):
+    def move_to_student(self, p: Person, age: float) -> None:
         '''
         Siirtymä opiskelijaksi
         Tässä ei muuttujien päivityksiä, koska se tehdään jo muualla!
+        Päivittää henkilön p paikallaan.
         '''
-        basis_wage=0
-        employment_status = 12
-        time_in_state = self.timestep
-        pinkslip = False
-        tyoelake=tyoelake*self.elakeindeksi
-        until_student = self.comp_time_to_study(employment_status,age,g)
+        p.basis_wage=0
+        p.empstate = 12
+        p.tis = self.timestep
+        p.pinkslip = False
+        p.tyoelake_maksussa=p.tyoelake_maksussa*self.elakeindeksi
+        p.until_student = self.comp_time_to_study(p.empstate,age,p.g)
         #karenssia_jaljella=0
 
-        paid_wage,pt_factor,_ = self.get_paid_wage(wage,employment_status,pt_action)
+        p.paid_wage,p.pt_factor,_ = self.get_paid_wage(p.wage,p.empstate,p.pt_action)
         #if pt_factor>0:
         #    tyoura += self.timestep
 
-        return employment_status,paid_wage,pension,tyoelake,time_in_state,pinkslip,basis_wage,until_student,karenssia_jaljella,pt_factor#,tyoura
 
-    def move_to_oa_parttime(self,wage: float,pt_action: int,pension: float,age: float,kansanelake: float,tyoelake: float,employment_status: int,
-            unemp_after_ra: float,scale_acc: bool=True,has_spouse: bool=False,is_spouse: bool =False):
+    def move_to_oa_parttime(self, p: Person, wage: float, age: float, unemp_after_ra: float, scale_acc: bool = True, has_spouse: bool = False) -> None:
         '''
         Siirtymä vanhuuseläkkeelle
 
         pension on tuleva eläke
         tyoelake on maksettava eläke
         kansaneläke on maksettava eläke, muuten se on 0
+        Päivittää henkilön p paikallaan.
         '''
-        basis_wage=0
+        p.basis_wage=0
         
         if age >= self.min_retirementage:
-            if employment_status in set([2,8,9]): # ve, ve+työ, ve+osatyö
-                tyoelake = self.elakeindeksi * tyoelake
-                kansanelake = kansanelake * self.kelaindeksi
-                employment_status = 8
-                paid_wage,pt_factor,_ = self.get_paid_wage(wage,employment_status,pt_action)
-            elif employment_status==3:
+            if p.empstate in set([2,8,9]): # ve, ve+työ, ve+osatyö
+                p.tyoelake_maksussa = self.elakeindeksi * p.tyoelake_maksussa
+                p.kansanelake = p.kansanelake * self.kelaindeksi
+                p.empstate = 8
+                p.paid_wage,pt_factor,_ = self.get_paid_wage(wage,p.empstate,p.pt_action)
+            elif p.empstate==3:
                 raise ValueError('error: moved from disability to oa_parttime')
-                paid_wage = -1
-            elif employment_status==4:
+                p.paid_wage = -1
+            elif p.empstate==4:
                 # lykkäyskorotus
-                tyoelake = tyoelake*self.elakeindeksi + pension
+                p.tyoelake_maksussa = p.tyoelake_maksussa*self.elakeindeksi + p.pension
                 if self.include_kansanelake:
                     # ei lykkäyskorotusta
-                    kansanelake = self.ben.laske_kansanelake(age,tyoelake*self.elinaikakerroin/12,1-has_spouse,disability=True)*12 # ben-modulissa palkat kk-tasolla
+                    p.kansanelake = self.ben.laske_kansanelake(age,p.tyoelake_maksussa*self.elinaikakerroin/12,1-has_spouse,disability=True)*12 # ben-modulissa palkat kk-tasolla
                     if self.plotdebug:
-                        print('tyoelake',tyoelake,'kansanelake',kansanelake)
+                        print('tyoelake',p.tyoelake_maksussa,'kansanelake',p.kansanelake)
                 else:
-                    kansanelake = 0
+                    p.kansanelake = 0
                 # lykkäys ei vähennä kansaneläkettä
-                tyoelake += (self.scale_pension(pension,age,scale=scale_acc,unemp_after_ra=unemp_after_ra) - pension)
-                pension=0
-                employment_status = 8
-                paid_wage,pt_factor,_ = self.get_paid_wage(wage,employment_status,pt_action)
+                p.tyoelake_maksussa += (self.scale_pension(p.pension,age,scale=scale_acc,unemp_after_ra=unemp_after_ra) - p.pension)
+                p.pension=0
+                p.empstate = 8
+                p.paid_wage,pt_factor,_ = self.get_paid_wage(wage,p.empstate,p.pt_action)
                 unemp_after_ra = 0
             else:
                 # lykkäyskorotus
-                tyoelake = tyoelake*self.elakeindeksi + pension
+                p.tyoelake_maksussa = p.tyoelake_maksussa*self.elakeindeksi + p.pension
                 if self.include_kansanelake:
                     # lykkäyskorotus
-                    kansanelake = self.ben.laske_kansanelake(age,tyoelake*self.elinaikakerroin/12,1-has_spouse)*12 # ben-modulissa palkat kk-tasolla
+                    p.kansanelake = self.ben.laske_kansanelake(age,p.tyoelake_maksussa*self.elinaikakerroin/12,1-has_spouse)*12 # ben-modulissa palkat kk-tasolla
                     if self.plotdebug:
-                        print('tyoelake',tyoelake,'kansanelake',kansanelake)
+                        print('tyoelake',p.tyoelake_maksussa,'kansanelake',p.kansanelake)
                 else:
-                    kansanelake = 0
+                    p.kansanelake = 0
                 # lykkäys ei vähennä kansaneläkettä
-                tyoelake += (self.scale_pension(pension,age,scale=scale_acc,unemp_after_ra=unemp_after_ra) - pension)
-                pension=0
-                employment_status = 8
+                p.tyoelake_maksussa += (self.scale_pension(p.pension,age,scale=scale_acc,unemp_after_ra=unemp_after_ra) - p.pension)
+                p.pension=0
+                p.empstate = 8
                 unemp_after_ra = 0
-                paid_wage,pt_factor,_ = self.get_paid_wage(wage,employment_status,pt_action)
+                p.paid_wage,pt_factor,_ = self.get_paid_wage(wage,p.empstate,p.pt_action)
 
-            if paid_wage<1.0:
-                print(f'state {employment_status} wage {wage} paid_wage {paid_wage} age {age} is_spouse {is_spouse}')
+            if p.paid_wage<1.0:
+                print(f'state {p.empstate} wage {wage} paid_wage {p.paid_wage} age {age} is_spouse {p.is_spouse}')
                 self.render()
 
-            time_in_state = self.timestep
+            p.tis = self.timestep
             alkanut_ansiosidonnainen = 0
-            ove_paid = False
+            p.ove_paid = False
         else: # työvoiman ulkopuolella
-            time_in_state=0
-            employment_status = 2
+            p.tis=0
+            p.empstate = 2
             wage=0
-            time_in_state += self.timestep
-            paid_wage=0
-            ove_paid = False
+            p.tis += self.timestep
+            p.paid_wage=0
+            p.ove_paid = False
 
-        return employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,ove_paid,basis_wage
 
-    def move_to_ove(self,employment_status: int,pension: float,tyoelake: float,ove_paid: bool,age: float,unemp_after_ra: float) -> Tuple[float,float,bool]:
+    def move_to_ove(self, p: Person, age: float) -> None:
+        '''
+        Aloittaa osittaisen varhennetun vanhuuseläkkeen maksun nykyisessä tilassa (tila ei muutu).
+        Päivittää henkilön p paikallaan.
+        '''
         if not self.include_ove:
-            return pension,tyoelake,False
+            p.ove_paid = False
+            return
 
-        if ove_paid:
+        if p.ove_paid:
             print('Moving to OVE twice')
             raise NotImplementedError('failure')
             exit()
 
-        if employment_status in set([2,3,8,9]): # ei eläkettä maksuun
-            print('move_to_ove: From incorrect state',employment_status)
+        if p.empstate in set([2,3,8,9]): # ei eläkettä maksuun
+            print('move_to_ove: From incorrect state',p.empstate)
             raise NotImplementedError('failure')
             exit()
         else:
-            tyoelake = tyoelake + self.scale_pension(self.ove_ratio*pension,age,scale=True,unemp_after_ra=unemp_after_ra)/self.elakeindeksi # ei eläkeindeksi tässä
-            pension = (1-self.ove_ratio)*pension # *self.palkkakerroin, tässä ei indeksoida, koska pension_accrual hoitaa tämän
-            ove_paid = True
+            p.tyoelake_maksussa = p.tyoelake_maksussa + self.scale_pension(self.ove_ratio*p.pension,age,scale=True,unemp_after_ra=p.unemp_after_ra)/self.elakeindeksi # ei eläkeindeksi tässä
+            p.pension = (1-self.ove_ratio)*p.pension # *self.palkkakerroin, tässä ei indeksoida, koska pension_accrual hoitaa tämän
+            p.ove_paid = True
 
-        return pension,tyoelake,ove_paid
 
-    def move_to_retirement(self,pension: float,age: float,kansanelake: float,tyoelake: float,employment_status: int,unemp_after_ra: float,
-        all_acc: bool =True,scale_acc: bool =True,has_spouse: bool=False,is_spouse: bool =False, early: bool=False)  -> Tuple[int,float,float,float,float,float,bool,float,float,float]:
+    def move_to_retirement(self, p: Person, age: float, unemp_after_ra: float, all_acc: bool = True, scale_acc: bool = True, has_spouse: bool = False, early: bool = False) -> None:
         '''
         Moving to retirement
+        Päivittää henkilön p paikallaan.
         '''
-        basis_wage=0
-        time_in_state = 0.0
+        p.basis_wage=0
+        p.tis = 0.0
         if age >= self.max_retirementage:
-            paid_wage=0
-            if employment_status in set([2,8,9]): # ve, ve+työ, ve+osatyö
+            p.paid_wage=0
+            if p.empstate in set([2,8,9]): # ve, ve+työ, ve+osatyö
                 # ei lykkäyskorotusta
-                tyoelake = self.elakeindeksi*tyoelake+self.scale_pension(pension,age,scale=False,unemp_after_ra=unemp_after_ra)
+                p.tyoelake_maksussa = self.elakeindeksi*p.tyoelake_maksussa+self.scale_pension(p.pension,age,scale=False,unemp_after_ra=unemp_after_ra)
                 if self.include_kansanelake:
-                    kansanelake = kansanelake * self.kelaindeksi
+                    p.kansanelake = p.kansanelake * self.kelaindeksi
                 else:
-                    kansanelake = 0
-                pension = 0
-                employment_status = 2
-            elif employment_status==3: # tk
+                    p.kansanelake = 0
+                p.pension = 0
+                p.empstate = 2
+            elif p.empstate==3: # tk
                 # do nothing
-                employment_status=3
-                tyoelake = self.elakeindeksi*tyoelake+self.scale_pension(pension,age,scale=False,unemp_after_ra=unemp_after_ra)
+                p.empstate=3
+                p.tyoelake_maksussa = self.elakeindeksi*p.tyoelake_maksussa+self.scale_pension(p.pension,age,scale=False,unemp_after_ra=unemp_after_ra)
                 if self.include_kansanelake:
-                    kansanelake = kansanelake * self.kelaindeksi
+                    p.kansanelake = p.kansanelake * self.kelaindeksi
                 else:
-                    kansanelake = 0
-                pension = 0
+                    p.kansanelake = 0
+                p.pension = 0
             else: # ei vielä eläkkeellä
                 # lykkäyskorotus
-                tyoelake = tyoelake*self.elakeindeksi + pension
+                p.tyoelake_maksussa = p.tyoelake_maksussa*self.elakeindeksi + p.pension
                 if self.include_kansanelake:
-                    kansanelake = self.ben.laske_kansanelake(age,tyoelake*self.elinaikakerroin/12,1-has_spouse)*12 # ben-modulissa palkat kk-tasolla
+                    p.kansanelake = self.ben.laske_kansanelake(age,p.tyoelake_maksussa*self.elinaikakerroin/12,1-has_spouse)*12 # ben-modulissa palkat kk-tasolla
                     if self.plotdebug:
-                        print('tyoelake',tyoelake,'kansanelake',kansanelake)
+                        print('tyoelake',p.tyoelake_maksussa,'kansanelake',p.kansanelake)
                 else:
-                    kansanelake = 0
+                    p.kansanelake = 0
                 # lykkäys ei vähennä kansaneläkettä
-                tyoelake += (self.scale_pension(pension,age,scale=scale_acc,unemp_after_ra=unemp_after_ra) - pension)
-                pension = 0
-                employment_status = 2
+                p.tyoelake_maksussa += (self.scale_pension(p.pension,age,scale=scale_acc,unemp_after_ra=unemp_after_ra) - p.pension)
+                p.pension = 0
+                p.empstate = 2
 
-            time_in_state = self.timestep
+            p.tis = self.timestep
             alkanut_ansiosidonnainen = False
-            ove_paid = False
-            until_student,until_outsider=100,100
-        elif age >= self.min_retirementage or (age >= self.min_retirementage_putki and employment_status == 4) or early:
-            paid_wage=0
+            p.ove_paid = False
+            p.until_student,p.until_outsider=100,100
+        elif age >= self.min_retirementage or (age >= self.min_retirementage_putki and p.empstate == 4) or early:
+            p.paid_wage=0
             if all_acc:
-                if employment_status in set([2,8,9]): # ve, ve+työ, ve+osatyö
-                    tyoelake = self.elakeindeksi*tyoelake
-                    kansanelake = kansanelake * self.kelaindeksi
-                    employment_status = 2
-                elif employment_status==3: # tk
+                if p.empstate in set([2,8,9]): # ve, ve+työ, ve+osatyö
+                    p.tyoelake_maksussa = self.elakeindeksi*p.tyoelake_maksussa
+                    p.kansanelake = p.kansanelake * self.kelaindeksi
+                    p.empstate = 2
+                elif p.empstate==3: # tk
                     # do nothing
-                    employment_status = 3
-                    ove_paid=False
-                    tyoelake = self.elakeindeksi * tyoelake
-                    kansanelake = kansanelake * self.kelaindeksi
-                elif employment_status==4: # putki
+                    p.empstate = 3
+                    p.ove_paid=False
+                    p.tyoelake_maksussa = self.elakeindeksi * p.tyoelake_maksussa
+                    p.kansanelake = p.kansanelake * self.kelaindeksi
+                elif p.empstate==4: # putki
                     # lykkäyskorotus
-                    tyoelake = tyoelake * self.elakeindeksi + pension
+                    p.tyoelake_maksussa = p.tyoelake_maksussa * self.elakeindeksi + p.pension
                     if self.include_kansanelake: # ei varhennnusvähennystä putken tapauksessa
-                        kansanelake = self.ben.laske_kansanelake(age,tyoelake*self.elinaikakerroin/12,1-has_spouse,disability=True)*12 # ben-modulissa palkat kk-tasolla
+                        p.kansanelake = self.ben.laske_kansanelake(age,p.tyoelake_maksussa*self.elinaikakerroin/12,1-has_spouse,disability=True)*12 # ben-modulissa palkat kk-tasolla
                         if self.plotdebug:
-                            print('tyoelake',tyoelake,'kansanelake',kansanelake)
+                            print('tyoelake',p.tyoelake_maksussa,'kansanelake',p.kansanelake)
                     else:
-                        kansanelake = 0
+                        p.kansanelake = 0
                     # lykkäys ei vähennä kansaneläkettä
-                    tyoelake += (self.scale_pension(pension,age,scale=scale_acc,unemp_after_ra=unemp_after_ra) - pension)
-                    pension=0
-                    ove_paid=False
-                    employment_status = 2
+                    p.tyoelake_maksussa += (self.scale_pension(p.pension,age,scale=scale_acc,unemp_after_ra=unemp_after_ra) - p.pension)
+                    p.pension=0
+                    p.ove_paid=False
+                    p.empstate = 2
                 else:
                     # lykkäyskorotus
-                    tyoelake = tyoelake * self.elakeindeksi + pension
+                    p.tyoelake_maksussa = p.tyoelake_maksussa * self.elakeindeksi + p.pension
                     if self.include_kansanelake:
-                        kansanelake = self.ben.laske_kansanelake(age,tyoelake*self.elinaikakerroin/12,1-has_spouse)*12 # ben-modulissa palkat kk-tasolla
+                        p.kansanelake = self.ben.laske_kansanelake(age,p.tyoelake_maksussa*self.elinaikakerroin/12,1-has_spouse)*12 # ben-modulissa palkat kk-tasolla
                         if self.plotdebug:
-                            print('tyoelake',tyoelake,'kansanelake',kansanelake)
+                            print('tyoelake',p.tyoelake_maksussa,'kansanelake',p.kansanelake)
                     else:
-                        kansanelake = 0
+                        p.kansanelake = 0
                     # lykkäys ei vähennä kansaneläkettä
-                    tyoelake += (self.scale_pension(pension,age,scale=scale_acc,unemp_after_ra=unemp_after_ra) - pension)
-                    pension=0
-                    ove_paid=False
-                    employment_status = 2
-            elif employment_status in {8,9}: # ve, ve+työ, ve+osatyö
-                tyoelake = self.elakeindeksi * tyoelake
-                kansanelake = kansanelake * self.kelaindeksi
-                employment_status = 2
+                    p.tyoelake_maksussa += (self.scale_pension(p.pension,age,scale=scale_acc,unemp_after_ra=unemp_after_ra) - p.pension)
+                    p.pension=0
+                    p.ove_paid=False
+                    p.empstate = 2
+            elif p.empstate in {8,9}: # ve, ve+työ, ve+osatyö
+                p.tyoelake_maksussa = self.elakeindeksi * p.tyoelake_maksussa
+                p.kansanelake = p.kansanelake * self.kelaindeksi
+                p.empstate = 2
             else:
                 raise ValueError('move_to_retirement')
 
-            time_in_state = self.timestep
+            p.tis = self.timestep
             alkanut_ansiosidonnainen=0
-            ove_paid = False
-            until_student,until_outsider=100,100
+            p.ove_paid = False
+            p.until_student,p.until_outsider=100,100
         else: # työvoiman ulkopuolella
-            raise ValueError('move_to_retirement: retired before retirement age!!!! age',age,'employment_status',employment_status)
-            paid_wage=0
-            ove_paid = True
-            time_in_state = 0
-            employment_status = 2
+            raise ValueError('move_to_retirement: retired before retirement age!!!! age',age,'employment_status',p.empstate)
+            p.paid_wage=0
+            p.ove_paid = True
+            p.tis = 0
+            p.empstate = 2
             wage = 0
-            time_in_state += self.timestep
-            until_student,until_outsider=100,100
+            p.tis += self.timestep
+            p.until_student,p.until_outsider=100,100
 
-        return employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,ove_paid,basis_wage,until_student,until_outsider
 
-    def move_to_retdisab(self,pension: float,age: float,time_in_state: float,kansanelake: float,tyoelake: float,unemp_after_ra: float):
+    def move_to_retdisab(self, p: Person, age: float) -> None:
         '''
         Siirtymä vanhuuseläkkeelle, jossa ei voi tehdä työtä
+        Päivittää henkilön p paikallaan.
         '''
 
         if age >= self.max_retirementage:
             # ei mene täsmälleen oikein
-            tyoelake = self.elakeindeksi*tyoelake+self.scale_pension(pension,age,scale=False,unemp_after_ra=unemp_after_ra)
-            kansanelake = kansanelake * self.kelaindeksi
-            pension = 0
+            p.tyoelake_maksussa = self.elakeindeksi*p.tyoelake_maksussa+self.scale_pension(p.pension,age,scale=False,unemp_after_ra=p.unemp_after_ra)
+            p.kansanelake = p.kansanelake * self.kelaindeksi
+            p.pension = 0
         else:
-            tyoelake = self.elakeindeksi*tyoelake
-            kansanelake = kansanelake * self.kelaindeksi
+            p.tyoelake_maksussa = self.elakeindeksi*p.tyoelake_maksussa
+            p.kansanelake = p.kansanelake * self.kelaindeksi
 
-        basis_wage = 0
-        employment_status = 3
-        paid_wage = 0
-        time_in_state = self.timestep
+        p.basis_wage = 0
+        p.empstate = 3
+        p.paid_wage = 0
+        p.tis = self.timestep
         #wage_reduction=0.9
         alkanut_ansiosidonnainen = 0
-        until_student,until_outsider = 100,100
+        p.until_student,p.until_outsider = 100,100
 
-        return employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,kansanelake,tyoelake,basis_wage,until_student,until_outsider
 
     def tyossaoloehto(self,toe: float,tyoura: float,age: float):
         '''
@@ -2152,6 +2196,9 @@ class UnemploymentEnv_v12(gym.Env):
 
     def comp_unempdays_left_porrastus(self,kesto: float,tyoura: float,age: float,toe: float,emp: int,alkanut_ansiosidonnainen: bool,
                                       toe58: bool,old_toe: float,printti: bool=False):
+        '''
+        Jäljellä olevat ansiopäivärahapäivät, kun enimmäisaika porrastetaan työssäoloehdon pituuden mukaan.
+        '''
         if emp in set([2,3,8,9,13]):
             return 0
 
@@ -2194,6 +2241,9 @@ class UnemploymentEnv_v12(gym.Env):
         return max(0,min(ret,self.max_unemploymentbenefitage-age))
 
     def toe_porrastus_kesto(self,kesto: float,toe: float,tyoura: float):
+        '''
+        Porrastetussa mallissa: onko työssäoloehdon pituuden mukaista enimmäisaikaa jäljellä.
+        '''
         if toe<0.5:
             return False
 
@@ -2222,6 +2272,9 @@ class UnemploymentEnv_v12(gym.Env):
             return False
 
     def paivarahapaivia_jaljella_porrastus(self,kesto: float,tyoura: float,age: float,toe58: bool,toe: float):
+        '''
+        Porrastetussa mallissa: onko ansiopäivärahapäiviä jäljellä.
+        '''
         if age >= self.max_unemploymentbenefitage:
             return False
 
@@ -2240,97 +2293,89 @@ class UnemploymentEnv_v12(gym.Env):
         else:
             return unempwage
 
-    def move_to_unemp(self,pension: float,old_wage: float,age: float,kansanelake: float,tyoelake: float,toe: float,toekesto: float,irtisanottu: bool,tyoura: float,
-                    used_unemp_benefit: float,unemp_after_ra: float,unempwage: float,unempwage_basis: float,alkanut_ansiosidonnainen: bool,toe58: bool,
-                    ove_paid: bool,has_spouse: bool,is_spouse: bool,humancapital: float,karenssia_jaljella: float,estäväetuus: bool=False,tulee_tyosta: bool=False):
+    def move_to_unemp(self, p: Person, age: float, has_spouse: bool, estäväetuus: bool = False, tulee_tyosta: bool = False) -> None:
         '''
         Siirtymä työttämyysturvalle
 
-        irtisanottu: työnantaja irtisanoi (pinkslip) -> ei karenssia
+        p.pinkslip: työnantaja irtisanoi -> ei karenssia
         tulee_tyosta: siirtymä tulee työstä (tilat 1, 10). Jos ei irtisanottu, työstä eroaminen antaa
             karenssin, vaikka ansiopäiväraha olisi jo alkanut (alkanut_ansiosidonnainen)
+        Päivittää henkilön p paikallaan.
         '''
-        basis_wage=0
+        p.basis_wage=0
         if age >= self.min_retirementage: # ei uusia työttämiä enää alimman ve-iän jälkeen, vanhat jatkavat
-            pinkslip = False
-            employment_status=0
-            unempwage_basis=0
-            alkanut_ansiosidonnainen = False
-            used_unemp_benefit = 0
-            karenssia_jaljella=0
-            paid_wage=0
+            p.pinkslip = False
+            p.empstate=0
+            p.unempwage_basis=0
+            p.alkanut_ansiosidonnainen = False
+            p.used_unemp_benefit = 0
+            p.karenssia_jaljella=0
+            p.paid_wage=0
 
-            employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,ove_paid,basis_wage,until_student,until_outsider=\
-                self.move_to_retirement(pension,age,kansanelake,tyoelake,employment_status,
-                    unemp_after_ra,all_acc=True,scale_acc=True,has_spouse=has_spouse,is_spouse=is_spouse)
+            self.move_to_retirement(p, age, p.unemp_after_ra, all_acc=True, scale_acc=True, has_spouse=has_spouse)
 
-            return employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,\
-                   used_unemp_benefit,pinkslip,unemp_after_ra,unempwage_basis,\
-                   alkanut_ansiosidonnainen,karenssia_jaljella,ove_paid,basis_wage
+            return
         else:
-            tehto = self.tyossaoloehto(toe,tyoura,age)
-            if (tehto or alkanut_ansiosidonnainen>0) and self.get_kassanjasenyys() and not estäväetuus:
+            tehto = self.tyossaoloehto(p.toe,p.tyoura,age)
+            if (tehto or p.alkanut_ansiosidonnainen>0) and self.get_kassanjasenyys() and not estäväetuus:
                 if tehto:
                     kesto=0
-                    used_unemp_benefit=0
+                    p.used_unemp_benefit=0
                     if age>=58 and self.suojasaanto_toe58: # suojasääntö 58v täyttäneille
-                        unempwage_basis=max(unempwage,self.update_unempwage_basis(unempwage_basis,unempwage,False))
+                        p.unempwage_basis=max(p.unempwage,self.update_unempwage_basis(p.unempwage_basis,p.unempwage,False))
                     else:
-                        if self.infostate.check_aareset(self.infostate.person(is_spouse),age):
-                            unempwage_basis = self.update_unempwage_basis(unempwage_basis,unempwage,True)
+                        if self.infostate.check_aareset(self.infostate.person(p.is_spouse),age):
+                            p.unempwage_basis = self.update_unempwage_basis(p.unempwage_basis,p.unempwage,True)
                         else:
-                            unempwage_basis = self.update_unempwage_basis(unempwage_basis,unempwage,False)
-                    self.infostate.set_enimmaisaika(self.infostate.person(is_spouse),age) # resetoidaan enimmäisaika
+                            p.unempwage_basis = self.update_unempwage_basis(p.unempwage_basis,p.unempwage,False)
+                    self.infostate.set_enimmaisaika(self.infostate.person(p.is_spouse),age) # resetoidaan enimmäisaika
 
-                    jaljella = self.paivarahapaivia_jaljella(kesto,tyoura,age,toe58,toekesto)
+                    jaljella = self.paivarahapaivia_jaljella(kesto,p.tyoura,age,p.toe58,p.toekesto)
                 else:
-                    kesto=used_unemp_benefit
+                    kesto=p.used_unemp_benefit
                     if self.porrasta_toe:
-                        jaljella = self.paivarahapaivia_jaljella(kesto,tyoura,age,toe58,self.infostate.comp_oldtoe(self.infostate.person(is_spouse)))
+                        jaljella = self.paivarahapaivia_jaljella(kesto,p.tyoura,age,p.toe58,self.infostate.comp_oldtoe(self.infostate.person(p.is_spouse)))
                     else:
-                        jaljella = self.paivarahapaivia_jaljella(kesto,tyoura,age,toe58,toekesto) # toe ei vaikuta
+                        jaljella = self.paivarahapaivia_jaljella(kesto,p.tyoura,age,p.toe58,p.toekesto) # toe ei vaikuta
 
                 if jaljella: # jos ei kassanjäsen, ei voi olla jäljellä
-                    employment_status = 0 # siirto ansiosidonnaiselle
-                    if karenssia_jaljella < 0.01:
+                    p.empstate = 0 # siirto ansiosidonnaiselle
+                    if p.karenssia_jaljella < 0.01:
                         # ansiopäivärahassa ei odotusaikaa eikä koulutusvaatimusta; vain eroamisen karenssi
-                        if irtisanottu>0 or (alkanut_ansiosidonnainen>0 and not tulee_tyosta): # muuten ei oikeutta ansiopäivärahaan karenssin vuoksi
-                            used_unemp_benefit += self.timestep
-                            karenssia_jaljella = 0.0
+                        if p.pinkslip>0 or (p.alkanut_ansiosidonnainen>0 and not tulee_tyosta): # muuten ei oikeutta ansiopäivärahaan karenssin vuoksi
+                            p.used_unemp_benefit += self.timestep
+                            p.karenssia_jaljella = 0.0
                         else:
-                            karenssia_jaljella = self.karenssi_kesto # työstä eroaminen ilman pätevää syytä
-                    alkanut_ansiosidonnainen = True
+                            p.karenssia_jaljella = self.karenssi_kesto # työstä eroaminen ilman pätevää syytä
+                    p.alkanut_ansiosidonnainen = True
                 else: # kassan jäsen, mutta päivät loppu
-                    if self.include_putki and age >= self.min_tyottputki_ika and tyoura >= self.tyohistoria_tyottputki:
-                        employment_status = 4 # siirto lisäpäiville
-                        used_unemp_benefit += self.timestep
-                        karenssia_jaljella=0.0
-                        alkanut_ansiosidonnainen = True
+                    if self.include_putki and age >= self.min_tyottputki_ika and p.tyoura >= self.tyohistoria_tyottputki:
+                        p.empstate = 4 # siirto lisäpäiville
+                        p.used_unemp_benefit += self.timestep
+                        p.karenssia_jaljella=0.0
+                        p.alkanut_ansiosidonnainen = True
                     else:
                         # ansiopäivärahan enimmäisaika täynnä -> työmarkkinatuelle ilman odotusaikaa
-                        employment_status = 13 # siirto työmarkkinatuelle
-                        unempwage_basis=0
-                        alkanut_ansiosidonnainen = False
-                        karenssia_jaljella=0
+                        p.empstate = 13 # siirto työmarkkinatuelle
+                        p.unempwage_basis=0
+                        p.alkanut_ansiosidonnainen = False
+                        p.karenssia_jaljella=0
 
             else:
-                employment_status = 13 # siirto työmarkkinatuelle
-                alkanut_ansiosidonnainen = False
-                unempwage_basis=0
-                if karenssia_jaljella<0.01:
-                    karenssi = 0.0 if irtisanottu>0 else self.karenssi_kesto # työstä eroaminen ilman pätevää syytä
-                    karenssia_jaljella = max(karenssi,self.comp_tmtuki_odotusaika(humancapital,is_spouse))
+                p.empstate = 13 # siirto työmarkkinatuelle
+                p.alkanut_ansiosidonnainen = False
+                p.unempwage_basis=0
+                if p.karenssia_jaljella<0.01:
+                    karenssi = 0.0 if p.pinkslip>0 else self.karenssi_kesto # työstä eroaminen ilman pätevää syytä
+                    p.karenssia_jaljella = max(karenssi,self.comp_tmtuki_odotusaika(p.humancapital,p.is_spouse))
 
             #time_in_state=0
-            paid_wage=0
+            p.paid_wage=0
 
-            time_in_state = self.timestep
+            p.tis = self.timestep
 
-            pinkslip = irtisanottu
+            p.pinkslip = p.pinkslip
 
-        return employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,\
-               used_unemp_benefit,pinkslip,unemp_after_ra,\
-               unempwage_basis,alkanut_ansiosidonnainen,karenssia_jaljella,ove_paid,basis_wage
 
     def comp_tmtuki_odotusaika(self,humancapital: float,is_spouse: bool) -> float:
         '''
@@ -2346,63 +2391,65 @@ class UnemploymentEnv_v12(gym.Env):
         return self.tmtuki_odotusaika
 
     def update_karenssi(self,karenssia_jaljella: float):
+        '''
+        Vähentää jäljellä olevaa karenssia yhdellä aika-askeleella.
+        '''
         karenssia_jaljella=max(0,karenssia_jaljella-self.timestep)
         return karenssia_jaljella
 
-    def move_to_outsider(self,pension: float,tyoelake: float,age: float, g: int,puoliso: bool,moved: bool=False):
+    def move_to_outsider(self, p: Person, age: float, puoliso: bool) -> None:
         '''
         Siirtymä työvoiman ulkopuolelle
+        Päivittää henkilön p paikallaan.
         '''
-        employment_status = 11 # switch
-        time_in_state = self.timestep
-        pinkslip,paid_wage,basis_wage,karenssia_jaljella = False,0,0,0  # karenssi jos siirtyy työttömäksi
-        until_outsider = self.comp_time_to_outsider(employment_status,age,g,puoliso)
+        p.empstate = 11 # switch
+        p.tis = self.timestep
+        p.pinkslip,p.paid_wage,p.basis_wage,p.karenssia_jaljella = False,0,0,0  # karenssi jos siirtyy työttömäksi
+        p.until_outsider = self.comp_time_to_outsider(p.empstate,age,p.g,puoliso)
 
-        if not moved:
-            tyoelake=tyoelake*self.elakeindeksi
+        if not p.moved:
+            p.tyoelake_maksussa=p.tyoelake_maksussa*self.elakeindeksi
 
-        return employment_status,pension,tyoelake,paid_wage,time_in_state,pinkslip,basis_wage,until_outsider,karenssia_jaljella
 
-    def move_to_svraha(self,old_paid_wage: float,age: float,pension: float,tyoelake: float,kansanelake: float,ove_paid: bool,is_spouse: bool,life_left: float,pinkslip: bool,
-                       from_state: int=-1):
+    def move_to_svraha(self, p: Person, age: float) -> None:
         '''
         Siirtymä sairaspäivärahalle aktiivista, ei eläkkeeltä.
 
         Työsuhteesta (SV_TYOSUHDE_TILAT, ml. isyysvapaa) tilaan 14, josta voi palata omaan työhön; muuten tilaan 17.
+        Päivittää henkilön p paikallaan.
         '''
-        employment_status = 14 if from_state in self.SV_TYOSUHDE_TILAT else 17 # sv-päiväraha
-        kansanelake = kansanelake * self.kelaindeksi
-        basis_wage = self.infostate.comp_svpaivaraha_1v(self.infostate.person(is_spouse))
-        paid_wage,pt_factor,_ = self.get_paid_wage(0,employment_status,0,old_paid_wage,0)
-        tyoelake = tyoelake*self.elakeindeksi
-        time_in_state = self.timestep
+        p.empstate = 14 if p.empstate in self.SV_TYOSUHDE_TILAT else 17 # sv-päiväraha
+        p.kansanelake = p.kansanelake * self.kelaindeksi
+        p.basis_wage = self.infostate.comp_svpaivaraha_1v(self.infostate.person(p.is_spouse))
+        p.paid_wage,pt_factor,_ = self.get_paid_wage(0,p.empstate,0,p.old_paid_wage,0)
+        p.tyoelake_maksussa = p.tyoelake_maksussa*self.elakeindeksi
+        p.tis = self.timestep
         #pinkslip = True # ei karenssia jos siirty työttömäksi
-        until_disab = 1.0 # self.comp_until_disab(g,age,state=employment_status)
+        p.until_disab = 1.0 # self.comp_until_disab(g,age,state=employment_status)
 
-        return employment_status,pension,kansanelake,tyoelake,paid_wage,time_in_state,ove_paid,basis_wage,until_disab,life_left,pinkslip
 
-    def move_to_disab(self,pension: float,old_paid_wage: float,age: float,unemp_after_ra: float,kansanelake: float,tyoelake: float,ove_paid: bool,has_spouse: bool,children_under18: int,is_spouse: bool,life_left: float,pinkslip: bool,
-                      from_state: int=-1):
+    def move_to_disab(self, p: Person, age: float, has_spouse: bool, children_under18: int) -> None:
         '''
         Siirtymä työkyvyttämyyseläkkeelle aktiivista, ei eläkkeeltä.
         from_state: tila ennen sairastumista (ratkaisee, tullaanko tilaan 14 vai 17)
+        Päivittää henkilön p paikallaan.
         '''
         if age<self.max_svbenefitage: # ensisijaisuusaika sv-päivärahaa
-            return self.move_to_svraha(old_paid_wage,age,pension,tyoelake,kansanelake,ove_paid,is_spouse,life_left,pinkslip,from_state=from_state)
+            self.move_to_svraha(p, age)
         else:
-            return self.move_to_disab_state(pension,old_paid_wage,age,unemp_after_ra,kansanelake,tyoelake,ove_paid,has_spouse,children_under18,is_spouse,life_left)
+            self.move_to_disab_state(p, age, has_spouse, children_under18)
 
-    def move_to_disab_state(self,pension: float,old_wage: float,age: float,unemp_after_ra: float,kansanelake: float,
-            tyoelake: float,ove_paid: bool,has_spouse: bool,children_under18: int,is_spouse: bool,life_left: float):
+    def move_to_disab_state(self, p: Person, age: float, has_spouse: bool, children_under18: int) -> None:
         '''
         Siirtymä työkyvyttämyyseläkkeelle aktiivista, ei eläkkeeltä
+        Päivittää henkilön p paikallaan.
         '''
-        employment_status = 3 # tk
-        paid_wage=0
-        basis_wage=0
+        p.empstate = 3 # tk
+        p.paid_wage=0
+        p.basis_wage=0
         if age<self.min_retirementage:
-            wage5y,realwage = self.infostate.comp_5y_ave_wage(self.infostate.person(is_spouse))
-            if is_spouse:
+            wage5y,realwage = self.infostate.comp_5y_ave_wage(self.infostate.person(p.is_spouse))
+            if p.is_spouse:
                 self.spouse_dis_wage5y = realwage/5
             else:
                 self.main_dis_wage5y = realwage/5
@@ -2410,56 +2457,55 @@ class UnemploymentEnv_v12(gym.Env):
             if realwage > self.min_disab_tulevaaika: # oikeus tulevaan aikaan, tosin tässä 5v ajalta laskettuna
                 if self.retage70:
                     if self.tulevaaika70:
-                        basis_wage = self.elinaikakerroin*(pension)+self.acc/self.timestep*wage5y*max(0,self.min_retirementage-age) # FIXME 2027
+                        p.basis_wage = self.elinaikakerroin*(p.pension)+self.acc/self.timestep*wage5y*max(0,self.min_retirementage-age) # FIXME 2027
                     else:
-                        basis_wage = self.elinaikakerroin*(pension)+self.acc/self.timestep*wage5y*max(0,min(65,self.min_retirementage)-age) # FIXME 2027
+                        p.basis_wage = self.elinaikakerroin*(p.pension)+self.acc/self.timestep*wage5y*max(0,min(65,self.min_retirementage)-age) # FIXME 2027
                 else:
-                    basis_wage = self.elinaikakerroin*(pension)+self.acc/self.timestep*wage5y*max(0,self.min_retirementage-age) # FIXME 2027
-                tyoelake=(tyoelake+basis_wage)*self.elakeindeksi
+                    p.basis_wage = self.elinaikakerroin*(p.pension)+self.acc/self.timestep*wage5y*max(0,self.min_retirementage-age) # FIXME 2027
+                p.tyoelake_maksussa=(p.tyoelake_maksussa+p.basis_wage)*self.elakeindeksi
             else:
-                tyoelake=(tyoelake+self.elinaikakerroin*pension)*self.elakeindeksi
+                p.tyoelake_maksussa=(p.tyoelake_maksussa+self.elinaikakerroin*p.pension)*self.elakeindeksi
 
             if self.include_kansanelake:
-                kansanelake = self.ben.laske_kansanelake(age,tyoelake/12,1-has_spouse,disability=True,lapsia=children_under18)*12 # ben-modulissa palkat kk-tasolla
+                p.kansanelake = self.ben.laske_kansanelake(age,p.tyoelake_maksussa/12,1-has_spouse,disability=True,lapsia=children_under18)*12 # ben-modulissa palkat kk-tasolla
                 if self.plotdebug:
-                    print('tyoelake',tyoelake,'kansanelake',kansanelake)
+                    print('tyoelake',p.tyoelake_maksussa,'kansanelake',p.kansanelake)
                     if realwage > self.min_disab_tulevaaika:
                         print('disab',realwage,self.min_disab_tulevaaika)
                     else:
                         print('disab',realwage,self.min_disab_tulevaaika,' EI TULEVAA AIKAA')
             else:
-                kansanelake = 0
+                p.kansanelake = 0
 
-            pension=0
+            p.pension=0
             alkanut_ansiosidonnainen=0
-            time_in_state = self.timestep
-            ove_paid = False # ?? oikein??
+            p.tis = self.timestep
+            p.ove_paid = False # ?? oikein??
         else:
             # siirtymä vanhuuseläkkeelle, lykkäyskorotus, ei tulevaa aikaa
-            tyoelake = tyoelake*self.elakeindeksi + pension
+            p.tyoelake_maksussa = p.tyoelake_maksussa*self.elakeindeksi + p.pension
             if self.include_kansanelake:
-                kansanelake = self.ben.laske_kansanelake(age,tyoelake*self.elinaikakerroin/12,1-has_spouse,lapsia=children_under18)*12 # ben-modulissa palkat kk-tasolla
+                p.kansanelake = self.ben.laske_kansanelake(age,p.tyoelake_maksussa*self.elinaikakerroin/12,1-has_spouse,lapsia=children_under18)*12 # ben-modulissa palkat kk-tasolla
                 if self.plotdebug:
-                    print('tyoelake',tyoelake,'kansanelake',kansanelake)
+                    print('tyoelake',p.tyoelake_maksussa,'kansanelake',p.kansanelake)
             else:
-                kansanelake = 0
+                p.kansanelake = 0
             # lykkäys ei vähennä kansaneläkettä
-            tyoelake += (self.scale_pension(pension,age,scale=True,unemp_after_ra=unemp_after_ra) - pension)
-            pension=0
+            p.tyoelake_maksussa += (self.scale_pension(p.pension,age,scale=True,unemp_after_ra=p.unemp_after_ra) - p.pension)
+            p.pension=0
 
-            time_in_state = self.timestep
+            p.tis = self.timestep
             alkanut_ansiosidonnainen=0
-            ove_paid = False
+            p.ove_paid = False
             #wage_reduction=0.60 # vastaa määritelmää
 
-        until_disab=100.0
+        p.until_disab=100.0
         until_student=100.0
         until_outsider=100.0
-        life_left = life_left # should be self.comp_life_left(group,age,3) but group is not known
-        pinkslip = False
+        p.life_left = p.life_left # should be self.comp_life_left(group,age,3) but group is not known
+        p.pinkslip = False
 
         # tässä pitäisi päivittää myös elinaika
-        return employment_status,pension,kansanelake,tyoelake,paid_wage,time_in_state,ove_paid,basis_wage,until_disab,life_left,pinkslip #,until_student,until_outsider
 
     def comp_familypension(self,has_spouse: bool,de_emp_state: int,spouse_empstate: int,de_paid_pension: float,de_pension: float,age: float,
                             spouse_paid_pension: float,spouse_pension: float,children_under18: int,recipient_is_spouse: bool):
@@ -2501,75 +2547,79 @@ class UnemploymentEnv_v12(gym.Env):
 
         return spouse_paid_pension
 
-    def move_to_deceiced(self):
+    def move_to_deceiced(self, p: Person):
         '''
         Siirtymä tilaan kuollut
+        Päivittää henkilön p paikallaan; palauttaa puoliso-lipun (False).
         '''
-        employment_status = 15 # deceiced
-        wage = 0
-        pension = 0
-        tyoelake_maksussa = 0
-        time_in_state = 0
+        p.empstate = 15 # deceiced
+        p.wage = 0
+        p.pension = 0
+        p.tyoelake_maksussa = 0
+        p.tis = 0
         alkanut_ansiosidonnainen = 0
         puoliso = False
-        basis_wage = 0
-        kansanelake = 0
-        humancapital = 0
+        p.basis_wage = 0
+        p.kansanelake = 0
+        p.humancapital = 0
 
         if self.mortplot:
             self.plotdebug=True
 
-        return employment_status,pension,wage,time_in_state,puoliso,tyoelake_maksussa,kansanelake,basis_wage,humancapital
+        return puoliso
 
-    def move_to_kht(self,pension: float,tyoelake: float,old_wage: float,age: float):
+    def move_to_kht(self, p: Person, age: float) -> None:
         '''
         Siirtymä kotihoidontuelle
+        Päivittää henkilön p paikallaan.
         '''
-        employment_status = 7 # kotihoidontuelle
-        tyoelake=tyoelake*self.elakeindeksi
-        pinkslip = False # karenssi jos siirtyy työttömäksi
-        paid_wage=0
-        basis_wage=0
+        p.empstate = 7 # kotihoidontuelle
+        p.tyoelake_maksussa=p.tyoelake_maksussa*self.elakeindeksi
+        p.pinkslip = False # karenssi jos siirtyy työttömäksi
+        p.paid_wage=0
+        p.basis_wage=0
 
-        time_in_state = self.timestep
+        p.tis = self.timestep
 
-        return employment_status,pension,tyoelake,paid_wage,time_in_state,pinkslip,basis_wage
 
-    def move_to_fatherleave(self,pension: float,tyoelake: float,age: float,is_spouse : bool,old_paid_wage: float):
+    def move_to_fatherleave(self, p: Person, age: float) -> None:
         '''
         Siirtymä isyysvapaalle
+        Päivittää henkilön p paikallaan.
         '''
 
         #self.infostate_add_child(age) # only for the mother
-        employment_status = 6 # isyysvapaa
-        time_in_state = 0
-        basis_wage = self.infostate.comp_svpaivaraha_1v(self.infostate.person(is_spouse))
-        paid_wage,pt_factor,_ = self.get_paid_wage(0,employment_status,0,old_paid_wage,0)
-        tyoelake = tyoelake*self.elakeindeksi
-        time_in_state += self.timestep
-        pinkslip = False # karenssi jos siirtyy työttömäksi
-        paid_wage=0
+        p.empstate = 6 # isyysvapaa
+        p.tis = 0
+        p.basis_wage = self.infostate.comp_svpaivaraha_1v(self.infostate.person(p.is_spouse))
+        p.paid_wage,pt_factor,_ = self.get_paid_wage(0,p.empstate,0,p.old_paid_wage,0)
+        p.tyoelake_maksussa = p.tyoelake_maksussa*self.elakeindeksi
+        p.tis += self.timestep
+        p.pinkslip = False # karenssi jos siirtyy työttömäksi
+        p.paid_wage=0
 
-        return employment_status,pension,tyoelake,paid_wage,time_in_state,pinkslip,basis_wage
 
-    def move_to_motherleave(self,pension: float,tyoelake: float,age: float,is_spouse : bool,old_paid_wage: float,from_state: int):
+    def move_to_motherleave(self, p: Person, age: float) -> None:
         '''
         Siirtymä äitiysvapaalle
 
         Työstä (1, 10) tai työsuhteiselta äitiysvapaalta (5) tilaan 5, muuten tilaan 16
         (äitiysvapaa ilman työsuhdetta: ei palkkaa vapaan alussa).
+        Päivittää henkilön p paikallaan.
         '''
-        employment_status = 5 if from_state in {1,5,10} else 16 # äitiysvapaa
-        time_in_state = 0
-        basis_wage = self.infostate.comp_svpaivaraha_1v(self.infostate.person(is_spouse))
-        paid_wage,pt_factor,_ = self.get_paid_wage(0,employment_status,0,old_paid_wage,0)
-        tyoelake = tyoelake*self.elakeindeksi
-        time_in_state += self.timestep
-        pinkslip = False # karenssi jos siirtyy työttömäksi
+        p.empstate = 5 if p.empstate in {1,5,10} else 16 # äitiysvapaa
+        p.tis = 0
+        p.basis_wage = self.infostate.comp_svpaivaraha_1v(self.infostate.person(p.is_spouse))
+        p.paid_wage,pt_factor,_ = self.get_paid_wage(0,p.empstate,0,p.old_paid_wage,0)
+        p.tyoelake_maksussa = p.tyoelake_maksussa*self.elakeindeksi
+        p.tis += self.timestep
+        p.pinkslip = False # karenssi jos siirtyy työttömäksi
 
-        return employment_status,pension,tyoelake,paid_wage,time_in_state,pinkslip,basis_wage
 
     def under_unemp_ft_reemp_rate(self,intage: int,g: int,career: float,s: float):
+        '''
+        Onnistuuko työttömän työllistyminen kokoaikatyöhön: ikä- ja ryhmäkohtainen todennäköisyys + työurabonus.
+        '''
         vrt = self.unemp_reemp_ft_prob[intage,g]
         if intage<50:
             if career>2.0 and career<=15.0:
@@ -2589,6 +2639,9 @@ class UnemploymentEnv_v12(gym.Env):
             return False
 
     def under_unemp_pt_reemp_rate(self,intage: int,g: int,career: float,s: float):
+        '''
+        Onnistuuko työttömän työllistyminen osa-aikatyöhön: ikä- ja ryhmäkohtainen todennäköisyys + työurabonus.
+        '''
         vrt = self.unemp_reemp_pt_prob[intage,g]
         if intage<25:
             if career>1.0 and career<=5.0:
@@ -2617,35 +2670,26 @@ class UnemploymentEnv_v12(gym.Env):
         '''
         Pysy tilassa työtön (0)
         '''
-        # henkilön tila paikallisiksi muuttujiksi
-        raw_wage,paid_wage,pt_action,employment_status,kansanelake = p.wage,p.paid_wage,p.pt_action,p.empstate,p.kansanelake
-        tyoelake,pension,time_in_state,tyoura,used_unemp_benefit = p.tyoelake_maksussa,p.pension,p.tis,p.tyoura,p.used_unemp_benefit
-        pinkslip,unemp_after_ra,old_paid_wage,unempwage_basis,g = p.pinkslip,p.unemp_after_ra,p.old_paid_wage,p.unempwage_basis,p.g
-        alkanut_ansiosidonnainen,toe58,ove_paid,basis_wage,is_spouse = p.alkanut_ansiosidonnainen,p.toe58,p.ove_paid,p.basis_wage,p.is_spouse
-        until_disab,until_student,until_outsider,life_left,humancapital = p.until_disab,p.until_student,p.until_outsider,p.life_left,p.humancapital
-        karenssia_jaljella = p.karenssia_jaljella
-        time_in_state += self.timestep
-        karenssia_jaljella = max(0,karenssia_jaljella-self.timestep)
+        p.tis += self.timestep
+        p.karenssia_jaljella = max(0,p.karenssia_jaljella-self.timestep)
 
         # if the aim is to be employed, there is a definite age-dependent probability that a person is reemployed
         if  self.unemp_limit_reemp and self.randomness:
             if (action == 1):
-                if not self.under_unemp_ft_reemp_rate(intage,g,tyoura,sattuma[7]): #sattuma[7]>self.unemp_reemp_ft_prob[intage,g]:
-                    if self.under_unemp_pt_reemp_rate(intage,g,tyoura,sattuma[7]): #sattuma[7]<self.unemp_reemp_pt_prob[intage,g]:
+                if not self.under_unemp_ft_reemp_rate(intage,p.g,p.tyoura,sattuma[7]): #sattuma[7]>self.unemp_reemp_ft_prob[intage,g]:
+                    if self.under_unemp_pt_reemp_rate(intage,p.g,p.tyoura,sattuma[7]): #sattuma[7]<self.unemp_reemp_pt_prob[intage,g]:
                         action = 3
                     else:
                         action = 0
             elif (action == 3 or (action==2 and age < self.min_retirementage) or action == 4):
-                if not self.under_unemp_pt_reemp_rate(intage,g,tyoura,sattuma[7]): #sattuma[7]>self.unemp_reemp_pt_prob[intage,g]:
+                if not self.under_unemp_pt_reemp_rate(intage,p.g,p.tyoura,sattuma[7]): #sattuma[7]>self.unemp_reemp_pt_prob[intage,g]:
                     action = 0
 
         if age >= self.max_unemploymentbenefitage:
             # karttuma vanhan palkan mukaan myös tässä
-            employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,ove_paid,basis_wage,until_student,until_outsider\
-                 = self.move_to_retirement(pension,age,kansanelake,tyoelake,employment_status,
-                    unemp_after_ra,all_acc=True,scale_acc=True,has_spouse=has_spouse,is_spouse=is_spouse)
+            self.move_to_retirement(p, age, p.unemp_after_ra, all_acc=True, scale_acc=True, has_spouse=has_spouse)
         elif action == 0:# or action == 5:
-            employment_status = 0 # unchanged
+            p.empstate = 0 # unchanged
 
             if self.porrasta_toe:
                 oldtoe = self.infostate.comp_oldtoe(p.hist)
@@ -2655,231 +2699,168 @@ class UnemploymentEnv_v12(gym.Env):
             #if action == 5 and (not ove_paid) and (age >= self.min_ove_age):
             #    pension,tyoelake,ove_paid = self.move_to_ove(employment_status,pension,tyoelake,ove_paid,age,unemp_after_ra)
 
-            kesto=used_unemp_benefit
-            tyoelake=tyoelake*self.elakeindeksi
+            kesto=p.used_unemp_benefit
+            p.tyoelake_maksussa=p.tyoelake_maksussa*self.elakeindeksi
 
-            if not self.paivarahapaivia_jaljella(kesto,tyoura,age,toe58,oldtoe):
-                if self.include_putki and age >= self.min_tyottputki_ika and tyoura >= self.tyohistoria_tyottputki:
-                    employment_status = 4 # siirto lisäpäiville
-                    used_unemp_benefit += self.timestep
+            if not self.paivarahapaivia_jaljella(kesto,p.tyoura,age,p.toe58,oldtoe):
+                if self.include_putki and age >= self.min_tyottputki_ika and p.tyoura >= self.tyohistoria_tyottputki:
+                    p.empstate = 4 # siirto lisäpäiville
+                    p.used_unemp_benefit += self.timestep
                 else:
-                    employment_status = 13 # siirto työmarkkinatuelle
-                    alkanut_ansiosidonnainen=False
+                    p.empstate = 13 # siirto työmarkkinatuelle
+                    p.alkanut_ansiosidonnainen=False
             else:
-                used_unemp_benefit += self.timestep # sic!
+                p.used_unemp_benefit += self.timestep # sic!
 
             if age >= self.min_retirementage:
-                unemp_after_ra += self.timestep
+                p.unemp_after_ra += self.timestep
 
         elif action == 1: # kokoaikatyö
-            employment_status,pension,tyoelake,paid_wage,time_in_state,tyoura,pinkslip,basis_wage=\
-                self.move_to_fulltime(raw_wage,pt_action,pension,tyoelake,age,time_in_state,tyoura,pinkslip)
+            self.move_to_fulltime(p, age)
         elif action == 3: # osatyö 50%
-            employment_status,pension,tyoelake,paid_wage,time_in_state,tyoura,pinkslip,basis_wage=\
-                self.move_to_parttime(raw_wage,pt_action,pension,tyoelake,age,tyoura,time_in_state)
+            self.move_to_parttime(p, age)
         elif action == 2:
             if age >= self.min_retirementage: # ve
-                employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,ove_paid,basis_wage,until_student,until_outsider=\
-                    self.move_to_retirement(pension,age,kansanelake,tyoelake,employment_status,unemp_after_ra,scale_acc=True,has_spouse=has_spouse,is_spouse=is_spouse)
+                self.move_to_retirement(p, age, p.unemp_after_ra, scale_acc=True, has_spouse=has_spouse)
             elif children_under3>0:
-                employment_status,pension,tyoelake,paid_wage,time_in_state,pinkslip,basis_wage = self.move_to_kht(pension,tyoelake,old_paid_wage,age)
+                self.move_to_kht(p, age)
             else:
-                employment_status,pension,tyoelake,paid_wage,time_in_state,tyoura,pinkslip,basis_wage=\
-                    self.move_to_parttime(raw_wage,pt_action,pension,tyoelake,age,tyoura,time_in_state)
+                self.move_to_parttime(p, age)
         elif action == 4: # osatyö 50% + ve
             if age >= self.min_retirementage: # ve
-                employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,ove_paid,basis_wage=\
-                    self.move_to_oa_parttime(raw_wage,pt_action,pension,age,kansanelake,tyoelake,employment_status,
-                            unemp_after_ra,scale_acc=True,has_spouse=has_spouse,is_spouse=is_spouse)
+                self.move_to_oa_parttime(p, p.wage, age, p.unemp_after_ra, scale_acc=True, has_spouse=has_spouse)
             else:
                 # no ove here to keep code simple
-                employment_status,pension,tyoelake,paid_wage,time_in_state,tyoura,pinkslip,basis_wage=\
-                    self.move_to_parttime(raw_wage,pt_action,pension,tyoelake,age,tyoura,time_in_state)
+                self.move_to_parttime(p, age)
         elif action == 11: # tk
-            employment_status,pension,kansanelake,tyoelake,paid_wage,time_in_state,ove_paid,basis_wage,until_disab,life_left,pinkslip=\
-                self.move_to_disab(pension,old_paid_wage,age,unemp_after_ra,kansanelake,tyoelake,ove_paid,has_spouse,children_under18,is_spouse,life_left,pinkslip,from_state=p.empstate)
+            self.move_to_disab(p, age, has_spouse, children_under18)
         else:
             raise ValueError('stay_unemployed')
 
-        # kirjoitetaan tila takaisin henkilölle
-        p.empstate,p.kansanelake,p.tyoelake_maksussa,p.pension,p.tis,p.pinkslip,p.unemp_after_ra,\
-        p.tyoura,p.used_unemp_benefit,p.unempwage_basis,p.alkanut_ansiosidonnainen,p.ove_paid,p.karenssia_jaljella,\
-        p.basis_wage,p.until_disab,p.until_student,p.until_outsider,p.life_left,p.humancapital = \
-            employment_status,kansanelake,tyoelake,pension,time_in_state,pinkslip,unemp_after_ra,\
-            tyoura,used_unemp_benefit,unempwage_basis,alkanut_ansiosidonnainen,ove_paid,karenssia_jaljella,\
-            basis_wage,until_disab,until_student,until_outsider,life_left,humancapital
 
     def stay_tyomarkkinatuki(self,p: Person,action: int,age: float,sattuma,intage: int,children_under3: int,children_under18: int,has_spouse: bool) -> None:
         '''
         Pysy tilassa työmarkkinatuki (13)
         '''
-        # henkilön tila paikallisiksi muuttujiksi
-        raw_wage,paid_wage,pt_action,employment_status,kansanelake = p.wage,p.paid_wage,p.pt_action,p.empstate,p.kansanelake
-        tyoelake,pension,time_in_state,tyoura,used_unemp_benefit = p.tyoelake_maksussa,p.pension,p.tis,p.tyoura,p.used_unemp_benefit
-        pinkslip,unemp_after_ra,old_paid_wage,unempwage_basis,g = p.pinkslip,p.unemp_after_ra,p.old_paid_wage,p.unempwage_basis,p.g
-        alkanut_ansiosidonnainen,ove_paid,basis_wage,is_spouse,until_disab = p.alkanut_ansiosidonnainen,p.ove_paid,p.basis_wage,p.is_spouse,p.until_disab
-        until_student,until_outsider,life_left,humancapital,karenssia_jaljella = p.until_student,p.until_outsider,p.life_left,p.humancapital,p.karenssia_jaljella
-        time_in_state += self.timestep
-        karenssia_jaljella = max(0,karenssia_jaljella-self.timestep)
+        p.tis += self.timestep
+        p.karenssia_jaljella = max(0,p.karenssia_jaljella-self.timestep)
 
         if  self.unemp_limit_reemp and self.randomness:
             if (action == 1):
-                if not self.under_unemp_ft_reemp_rate(intage,g,tyoura,sattuma[7]): #sattuma[7]>self.unemp_reemp_ft_prob[intage,g]:
-                    if self.under_unemp_pt_reemp_rate(intage,g,tyoura,sattuma[7]): #sattuma[7]<self.unemp_reemp_pt_prob[intage,g]:
+                if not self.under_unemp_ft_reemp_rate(intage,p.g,p.tyoura,sattuma[7]): #sattuma[7]>self.unemp_reemp_ft_prob[intage,g]:
+                    if self.under_unemp_pt_reemp_rate(intage,p.g,p.tyoura,sattuma[7]): #sattuma[7]<self.unemp_reemp_pt_prob[intage,g]:
                         action = 3
                     else:
                         action = 0
             elif (action == 3 or (action==2 and age < self.min_retirementage) or action == 4):
-                if not self.under_unemp_pt_reemp_rate(intage,g,tyoura,sattuma[7]): #sattuma[7]>self.unemp_reemp_pt_prob[intage,g]:
+                if not self.under_unemp_pt_reemp_rate(intage,p.g,p.tyoura,sattuma[7]): #sattuma[7]>self.unemp_reemp_pt_prob[intage,g]:
                     action = 0
 
         if age >= self.max_unemploymentbenefitage:
-            employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,ove_paid,basis_wage,until_student,until_outsider=\
-                self.move_to_retirement(pension,age,kansanelake,tyoelake,employment_status,
-                    unemp_after_ra,all_acc=True,scale_acc=True,has_spouse=has_spouse,is_spouse=is_spouse) # FIXME
+            self.move_to_retirement(p, age, p.unemp_after_ra, all_acc=True, scale_acc=True, has_spouse=has_spouse)
         elif action == 0:# or action == 5:
-            employment_status = 13 # unchanged
+            p.empstate = 13 # unchanged
 
             #if action == 5 and (not ove_paid) and (age >= self.min_ove_age):
             #    pension,tyoelake,ove_paid = self.move_to_ove(employment_status,pension,tyoelake,ove_paid,age,unemp_after_ra)
 
-            tyoelake=tyoelake*self.elakeindeksi
+            p.tyoelake_maksussa=p.tyoelake_maksussa*self.elakeindeksi
 
             if age >= self.min_retirementage:
-                unemp_after_ra += self.timestep
+                p.unemp_after_ra += self.timestep
 
         elif action == 1: #
-            employment_status,pension,tyoelake,paid_wage,time_in_state,tyoura,pinkslip,basis_wage=\
-                self.move_to_fulltime(raw_wage,pt_action,pension,tyoelake,age,time_in_state,tyoura,pinkslip)
+            self.move_to_fulltime(p, age)
         elif action == 3: # osatyö 50%
-            employment_status,pension,tyoelake,paid_wage,time_in_state,tyoura,pinkslip,basis_wage=\
-                self.move_to_parttime(raw_wage,pt_action,pension,tyoelake,age,tyoura,time_in_state)
+            self.move_to_parttime(p, age)
         elif action == 2:
             if age >= self.min_retirementage: # ve
-                employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,ove_paid,basis_wage,until_student,until_outsider=\
-                    self.move_to_retirement(pension,age,kansanelake,tyoelake,employment_status,
-                        unemp_after_ra,scale_acc=True,has_spouse=has_spouse,is_spouse=is_spouse)
+                self.move_to_retirement(p, age, p.unemp_after_ra, scale_acc=True, has_spouse=has_spouse)
             elif children_under3>0:
-                employment_status,pension,tyoelake,paid_wage,time_in_state,pinkslip,basis_wage = self.move_to_kht(pension,tyoelake,old_paid_wage,age)
+                self.move_to_kht(p, age)
             else: # move to ove, do no change state
-                if (not ove_paid) and (age >= self.min_ove_age):
-                    pension,tyoelake,ove_paid = self.move_to_ove(employment_status,pension,tyoelake,ove_paid,age,unemp_after_ra)
+                if (not p.ove_paid) and (age >= self.min_ove_age):
+                    self.move_to_ove(p, age)
 
-                tyoelake=tyoelake*self.elakeindeksi
+                p.tyoelake_maksussa=p.tyoelake_maksussa*self.elakeindeksi
 
                 if age >= self.min_retirementage:
-                    unemp_after_ra += self.timestep
+                    p.unemp_after_ra += self.timestep
 
                 #employment_status,pension,tyoelake,paid_wage,time_in_state,tyoura,pinkslip,basis_wage=\
                 #    self.move_to_parttime(raw_wage,pt_action,pension,tyoelake,age,tyoura,time_in_state)
         elif action == 4: # osatyö 50% + ve
             if age >= self.min_retirementage: # ve
-                employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,ove_paid,basis_wage=\
-                    self.move_to_oa_parttime(raw_wage,pt_action,pension,age,kansanelake,tyoelake,employment_status,
-                            unemp_after_ra,scale_acc=True,has_spouse=has_spouse,is_spouse=is_spouse)
+                self.move_to_oa_parttime(p, p.wage, age, p.unemp_after_ra, scale_acc=True, has_spouse=has_spouse)
             else:
-                employment_status,pension,tyoelake,paid_wage,time_in_state,tyoura,pinkslip,basis_wage=\
-                    self.move_to_parttime(raw_wage,pt_action,pension,tyoelake,age,tyoura,time_in_state)
+                self.move_to_parttime(p, age)
         elif action == 11: # tk
-            employment_status,pension,kansanelake,tyoelake,paid_wage,time_in_state,ove_paid,basis_wage,until_disab,life_left,pinkslip=\
-                self.move_to_disab(pension,old_paid_wage,age,unemp_after_ra,kansanelake,tyoelake,ove_paid,has_spouse,children_under18,is_spouse,life_left,pinkslip,from_state=p.empstate)
+            self.move_to_disab(p, age, has_spouse, children_under18)
         else:
             raise ValueError('stay_tyomarkkinatuki')
 
-        # kirjoitetaan tila takaisin henkilölle
-        p.empstate,p.kansanelake,p.tyoelake_maksussa,p.pension,p.tis,p.pinkslip,p.unemp_after_ra,\
-        p.tyoura,p.used_unemp_benefit,p.unempwage_basis,p.alkanut_ansiosidonnainen,p.ove_paid,p.karenssia_jaljella,\
-        p.basis_wage,p.until_disab,p.until_student,p.until_outsider,p.life_left,p.humancapital = \
-            employment_status,kansanelake,tyoelake,pension,time_in_state,pinkslip,unemp_after_ra,\
-            tyoura,used_unemp_benefit,unempwage_basis,alkanut_ansiosidonnainen,ove_paid,karenssia_jaljella,\
-            basis_wage,until_disab,until_student,until_outsider,life_left,humancapital
 
     def stay_pipeline(self,p: Person,action: int,age: float,sattuma,intage: int,children_under3: int,children_under18: int,has_spouse: bool) -> None:
         '''
         Pysy tilassa työttämyysputki (4)
         '''
-        # henkilön tila paikallisiksi muuttujiksi
-        raw_wage,paid_wage,pt_action,employment_status,kansanelake = p.wage,p.paid_wage,p.pt_action,p.empstate,p.kansanelake
-        tyoelake,pension,time_in_state,tyoura,used_unemp_benefit = p.tyoelake_maksussa,p.pension,p.tis,p.tyoura,p.used_unemp_benefit
-        pinkslip,unemp_after_ra,old_paid_wage,unempwage_basis,g = p.pinkslip,p.unemp_after_ra,p.old_paid_wage,p.unempwage_basis,p.g
-        alkanut_ansiosidonnainen,ove_paid,basis_wage,is_spouse,until_disab = p.alkanut_ansiosidonnainen,p.ove_paid,p.basis_wage,p.is_spouse,p.until_disab
-        until_student,until_outsider,life_left,humancapital,karenssia_jaljella = p.until_student,p.until_outsider,p.life_left,p.humancapital,p.karenssia_jaljella
-        time_in_state += self.timestep
+        p.tis += self.timestep
         #karenssia_jaljella=0
 
 
         if self.unemp_limit_reemp and self.randomness:
             if (action == 1):
-                if not self.under_unemp_ft_reemp_rate(intage,g,tyoura,sattuma[7]): #sattuma[7]>self.unemp_reemp_ft_prob[intage,g]:
-                    if self.under_unemp_pt_reemp_rate(intage,g,tyoura,sattuma[7]): #sattuma[7]<self.unemp_reemp_pt_prob[intage,g]:
+                if not self.under_unemp_ft_reemp_rate(intage,p.g,p.tyoura,sattuma[7]): #sattuma[7]>self.unemp_reemp_ft_prob[intage,g]:
+                    if self.under_unemp_pt_reemp_rate(intage,p.g,p.tyoura,sattuma[7]): #sattuma[7]<self.unemp_reemp_pt_prob[intage,g]:
                         action = 3
                     else:
                         action = 0
             elif (action == 3 or (action==2 and age < self.min_retirementage) or action == 4):
-                if not self.under_unemp_pt_reemp_rate(intage,g,tyoura,sattuma[7]): #sattuma[7]>self.unemp_reemp_pt_prob[intage,g]:
+                if not self.under_unemp_pt_reemp_rate(intage,p.g,p.tyoura,sattuma[7]): #sattuma[7]>self.unemp_reemp_pt_prob[intage,g]:
                     action = 0
 
         if age >= self.max_unemploymentbenefitage:
-            employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,ove_paid,basis_wage,until_student,until_outsider=\
-                self.move_to_retirement(pension,age,kansanelake,tyoelake,employment_status,
-                    unemp_after_ra,all_acc=True,scale_acc=True,has_spouse=has_spouse,is_spouse=is_spouse)
+            self.move_to_retirement(p, age, p.unemp_after_ra, all_acc=True, scale_acc=True, has_spouse=has_spouse)
         elif action == 0: # or action == 5:
-            employment_status  = 4 # unchanged
+            p.empstate  = 4 # unchanged
 
-            tyoelake=tyoelake*self.elakeindeksi
-            used_unemp_benefit += self.timestep
+            p.tyoelake_maksussa=p.tyoelake_maksussa*self.elakeindeksi
+            p.used_unemp_benefit += self.timestep
             if age >= self.min_retirementage:
-                unemp_after_ra += self.timestep
+                p.unemp_after_ra += self.timestep
         elif action == 1:
-            employment_status,pension,tyoelake,paid_wage,time_in_state,tyoura,pinkslip,basis_wage=\
-                self.move_to_fulltime(raw_wage,pt_action,pension,tyoelake,age,time_in_state,tyoura,pinkslip)
+            self.move_to_fulltime(p, age)
         elif action == 3:
-            employment_status,pension,tyoelake,paid_wage,time_in_state,tyoura,pinkslip,basis_wage=\
-                self.move_to_parttime(raw_wage,pt_action,pension,tyoelake,age,tyoura,time_in_state)
+            self.move_to_parttime(p, age)
         elif action==2:
             if age >= self.min_retirementage_putki:
                 if age < self.min_retirementage:
-                    employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,ove_paid,basis_wage,until_student,until_outsider=\
-                        self.move_to_retirement(pension,age,kansanelake,tyoelake,employment_status,
-                            unemp_after_ra,all_acc=True,scale_acc=False,has_spouse=has_spouse,is_spouse=is_spouse)
+                    self.move_to_retirement(p, age, p.unemp_after_ra, all_acc=True, scale_acc=False, has_spouse=has_spouse)
                 else:
-                    employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,ove_paid,basis_wage,until_student,until_outsider=\
-                        self.move_to_retirement(pension,age,kansanelake,tyoelake,employment_status,
-                            unemp_after_ra,all_acc=True,scale_acc=True,has_spouse=has_spouse,is_spouse=is_spouse)
-                pinkslip = False
+                    self.move_to_retirement(p, age, p.unemp_after_ra, all_acc=True, scale_acc=True, has_spouse=has_spouse)
+                p.pinkslip = False
             else:
                 # stay in state, but get ove
-                employment_status  = 4 # unchanged
+                p.empstate  = 4 # unchanged
 
-                if (not ove_paid) and (age >= self.min_ove_age):
-                    pension,tyoelake,ove_paid = self.move_to_ove(employment_status,pension,tyoelake,ove_paid,age,unemp_after_ra)
+                if (not p.ove_paid) and (age >= self.min_ove_age):
+                    self.move_to_ove(p, age)
 
-                tyoelake=tyoelake*self.elakeindeksi
-                used_unemp_benefit += self.timestep
+                p.tyoelake_maksussa=p.tyoelake_maksussa*self.elakeindeksi
+                p.used_unemp_benefit += self.timestep
                 if age >= self.min_retirementage:
-                    unemp_after_ra += self.timestep
+                    p.unemp_after_ra += self.timestep
         elif action == 4: # osatyö 50% + ve
             if age >= self.min_retirementage: # ve
-                employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,ove_paid,basis_wage=\
-                    self.move_to_oa_parttime(raw_wage,pt_action,pension,age,kansanelake,tyoelake,employment_status,
-                        unemp_after_ra,scale_acc=True,has_spouse=has_spouse,is_spouse=is_spouse)
+                self.move_to_oa_parttime(p, p.wage, age, p.unemp_after_ra, scale_acc=True, has_spouse=has_spouse)
             else:
                 # no ove here to keep code simple
-                employment_status,pension,tyoelake,paid_wage,time_in_state,tyoura,pinkslip,basis_wage=\
-                    self.move_to_parttime(raw_wage,pt_action,pension,tyoelake,age,tyoura,time_in_state)
+                self.move_to_parttime(p, age)
         elif action == 11: # tk
-            employment_status,pension,kansanelake,tyoelake,paid_wage,time_in_state,ove_paid,basis_wage,until_disab,life_left,pinkslip=\
-                self.move_to_disab(pension,old_paid_wage,age,unemp_after_ra,kansanelake,tyoelake,ove_paid,has_spouse,children_under18,is_spouse,life_left,pinkslip,from_state=p.empstate)
+            self.move_to_disab(p, age, has_spouse, children_under18)
         else:
             print('error 1: ',action)
 
-        # kirjoitetaan tila takaisin henkilölle
-        p.empstate,p.kansanelake,p.tyoelake_maksussa,p.pension,p.tis,p.pinkslip,p.unemp_after_ra,\
-        p.tyoura,p.used_unemp_benefit,p.unempwage_basis,p.alkanut_ansiosidonnainen,p.ove_paid,p.karenssia_jaljella,\
-        p.basis_wage,p.until_disab,p.until_student,p.until_outsider,p.life_left,p.humancapital = \
-            employment_status,kansanelake,tyoelake,pension,time_in_state,pinkslip,unemp_after_ra,\
-            tyoura,used_unemp_benefit,unempwage_basis,alkanut_ansiosidonnainen,ove_paid,karenssia_jaljella,\
-            basis_wage,until_disab,until_student,until_outsider,life_left,humancapital
 
     def pinkslip_prob(self,g: int,intage: int,prefnoise: float) -> float:
         '''
@@ -2893,182 +2874,125 @@ class UnemploymentEnv_v12(gym.Env):
         '''
         Pysy tilassa töissä (1)
         '''
-        # henkilön tila paikallisiksi muuttujiksi
-        raw_wage,paid_wage,pt_action,employment_status,kansanelake = p.wage,p.paid_wage,p.pt_action,p.empstate,p.kansanelake
-        tyoelake,pension,time_in_state,toe,toekesto = p.tyoelake_maksussa,p.pension,p.tis,p.toe,p.toekesto
-        tyoura,used_unemp_benefit,pinkslip,unemp_after_ra,old_paid_wage = p.tyoura,p.used_unemp_benefit,p.pinkslip,p.unemp_after_ra,p.old_paid_wage
-        unempwage,unempwage_basis,g,alkanut_ansiosidonnainen,toe58 = p.unempwage,p.unempwage_basis,p.g,p.alkanut_ansiosidonnainen,p.toe58
-        ove_paid,basis_wage,is_spouse,until_disab,until_student = p.ove_paid,p.basis_wage,p.is_spouse,p.until_disab,p.until_student
-        until_outsider,life_left,humancapital,karenssia_jaljella,prefnoise = p.until_outsider,p.life_left,p.humancapital,p.karenssia_jaljella,p.prefnoise
-        time_in_state += self.timestep
-        karenssia_jaljella=0
-        if sattuma[1]<self.pinkslip_prob(g,intage,prefnoise):
+        p.tis += self.timestep
+        p.karenssia_jaljella=0
+        if sattuma[1]<self.pinkslip_prob(p.g,intage,p.prefnoise):
             if age<self.min_retirementage:
-                pinkslip = True
+                p.pinkslip = True
                 action = 1 # unemp
             else:
-                pinkslip = False
+                p.pinkslip = False
                 action = 2 # ve
         else:
-            pinkslip = False
+            p.pinkslip = False
 
         #if action == 3: # or (action == 4 and age < self.min_ove_age):
         #    if sattuma[7]>self.fulltime_pt_prob and self.randomness:
         #        action = 0
         if action == 0: # or action == 5:
-            employment_status = 1 # unchanged
+            p.empstate = 1 # unchanged
 
             #if action == 5 and (not ove_paid) and (age>self.min_ove_age):
             #    pension,tyoelake,ove_paid = self.move_to_ove(employment_status,pension,tyoelake,ove_paid,age,unemp_after_ra)
 
-            tyoelake = tyoelake*self.elakeindeksi
-            tyoura += self.timestep
+            p.tyoelake_maksussa = p.tyoelake_maksussa*self.elakeindeksi
+            p.tyoura += self.timestep
         elif action == 1: # työttömäksi
-            employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,\
-                used_unemp_benefit,pinkslip,unemp_after_ra,unempwage_basis,alkanut_ansiosidonnainen,karenssia_jaljella,ove_paid,basis_wage=\
-                self.move_to_unemp(pension,old_paid_wage,age,kansanelake,tyoelake,toe,toekesto,pinkslip,tyoura,
-                    used_unemp_benefit,unemp_after_ra,unempwage,unempwage_basis,alkanut_ansiosidonnainen,toe58,ove_paid,bool(has_spouse),is_spouse,humancapital,karenssia_jaljella,tulee_tyosta=True)
+            self.move_to_unemp(p, age, bool(has_spouse), tulee_tyosta=True)
         elif action == 3: # osatyö
-            employment_status,pension,tyoelake,paid_wage,time_in_state,tyoura,pinkslip,basis_wage=\
-                self.move_to_parttime(raw_wage,pt_action,pension,tyoelake,age,tyoura,0)
+            self.move_to_parttime(p, age)
         elif action==2:
             if age >= self.min_retirementage:
-                employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,ove_paid,basis_wage,until_student,until_outsider=\
-                    self.move_to_retirement(pension,age,kansanelake,tyoelake,
-                        employment_status,unemp_after_ra,has_spouse=has_spouse,is_spouse=is_spouse,all_acc=True,scale_acc=True)
+                self.move_to_retirement(p, age, p.unemp_after_ra, has_spouse=has_spouse, all_acc=True, scale_acc=True)
             elif children_under3>0:
-                employment_status,pension,tyoelake,paid_wage,time_in_state,pinkslip,basis_wage = self.move_to_kht(pension,tyoelake,old_paid_wage,age)
+                self.move_to_kht(p, age)
             else:
-                employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,\
-                    used_unemp_benefit,pinkslip,unemp_after_ra,unempwage_basis,alkanut_ansiosidonnainen,\
-                    karenssia_jaljella,ove_paid,basis_wage=\
-                    self.move_to_unemp(pension,old_paid_wage,age,kansanelake,tyoelake,toe,toekesto,pinkslip,tyoura,
-                        used_unemp_benefit,unemp_after_ra,unempwage,unempwage_basis,alkanut_ansiosidonnainen,toe58,ove_paid,bool(has_spouse),is_spouse,humancapital,karenssia_jaljella,tulee_tyosta=True)
+                self.move_to_unemp(p, age, bool(has_spouse), tulee_tyosta=True)
         elif action == 4: # ve / ove
             if age >= self.min_retirementage:
-                employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,ove_paid,basis_wage=\
-                    self.move_to_oa_fulltime(raw_wage,pt_action,pension,age,kansanelake,tyoelake,employment_status,
-                        unemp_after_ra,scale_acc=True,has_spouse=has_spouse,is_spouse=is_spouse)
+                self.move_to_oa_fulltime(p, p.wage, age, p.unemp_after_ra, scale_acc=True, has_spouse=has_spouse)
             else:
-                if (not ove_paid) and (age >= self.min_ove_age):
-                    pension,tyoelake,ove_paid = self.move_to_ove(employment_status,pension,tyoelake,ove_paid,age,unemp_after_ra)
+                if (not p.ove_paid) and (age >= self.min_ove_age):
+                    self.move_to_ove(p, age)
 
-                employment_status = 1 # unchanged
+                p.empstate = 1 # unchanged
 
-                tyoelake=tyoelake*self.elakeindeksi
-                tyoura += self.timestep
+                p.tyoelake_maksussa=p.tyoelake_maksussa*self.elakeindeksi
+                p.tyoura += self.timestep
         elif action == 11: # tk
-            employment_status,pension,kansanelake,tyoelake,paid_wage,time_in_state,ove_paid,basis_wage,until_disab,life_left,pinkslip=\
-                self.move_to_disab(pension,old_paid_wage,age,unemp_after_ra,kansanelake,tyoelake,ove_paid,has_spouse,children_under18,is_spouse,life_left,pinkslip,from_state=p.empstate)
+            self.move_to_disab(p, age, has_spouse, children_under18)
         else:
             print('error 12')
 
-        # kirjoitetaan tila takaisin henkilölle
-        p.empstate,p.kansanelake,p.tyoelake_maksussa,p.pension,p.tis,p.pinkslip,p.unemp_after_ra,\
-        p.tyoura,p.used_unemp_benefit,p.unempwage_basis,p.alkanut_ansiosidonnainen,p.ove_paid,p.karenssia_jaljella,\
-        p.basis_wage,p.until_disab,p.until_student,p.until_outsider,p.life_left,p.humancapital = \
-            employment_status,kansanelake,tyoelake,pension,time_in_state,pinkslip,unemp_after_ra,\
-            tyoura,used_unemp_benefit,unempwage_basis,alkanut_ansiosidonnainen,ove_paid,karenssia_jaljella,\
-            basis_wage,until_disab,until_student,until_outsider,life_left,humancapital
 
     def stay_disabled(self,p: Person,action: int,age: float,sattuma,intage: int,children_under3: int,children_under18: int,has_spouse: bool) -> None:
         '''
         Pysy tilassa työkyvytön (4)
         '''
-        # henkilön tila paikallisiksi muuttujiksi
-        employment_status,kansanelake,tyoelake,pension,time_in_state = p.empstate,p.kansanelake,p.tyoelake_maksussa,p.pension,p.tis
-        tyoura,used_unemp_benefit,pinkslip,unemp_after_ra,unempwage_basis = p.tyoura,p.used_unemp_benefit,p.pinkslip,p.unemp_after_ra,p.unempwage_basis
-        alkanut_ansiosidonnainen,ove_paid,basis_wage,until_disab,until_student = p.alkanut_ansiosidonnainen,p.ove_paid,p.basis_wage,p.until_disab,p.until_student
-        until_outsider,life_left,humancapital,karenssia_jaljella = p.until_outsider,p.life_left,p.humancapital,p.karenssia_jaljella
-        time_in_state += self.timestep
-        karenssia_jaljella = 0
+        p.tis += self.timestep
+        p.karenssia_jaljella = 0
         if age >= self.min_retirementage:
-            employment_status = 3 # ve
+            p.empstate = 3 # ve
         else:
-            employment_status = 3 # unchanged
+            p.empstate = 3 # unchanged
 
-        tyoelake = tyoelake*self.elakeindeksi
+        p.tyoelake_maksussa = p.tyoelake_maksussa*self.elakeindeksi
 
-        if math.isclose(time_in_state,5.0) and age<55.0:
+        if math.isclose(p.tis,5.0) and age<55.0:
             # kertakorotus
             if age<31:
                 korotus = 1.25
             else:
                 korotus = 1.25-0.01*max(0,age-31.0)
-            tyoelake = tyoelake*korotus
+            p.tyoelake_maksussa = p.tyoelake_maksussa*korotus
 
-        if pension>0:
+        if p.pension>0:
             if age >= self.max_retirementage:
-                tyoelake = tyoelake+self.scale_pension(pension,age,scale=False)/self.elakeindeksi
-                pension = 0
+                p.tyoelake_maksussa = p.tyoelake_maksussa+self.scale_pension(p.pension,age,scale=False)/self.elakeindeksi
+                p.pension = 0
 
         #wage=0
-        kansanelake = kansanelake*self.kelaindeksi
+        p.kansanelake = p.kansanelake*self.kelaindeksi
 
-        # kirjoitetaan tila takaisin henkilölle
-        p.empstate,p.kansanelake,p.tyoelake_maksussa,p.pension,p.tis,p.pinkslip,p.unemp_after_ra,\
-        p.tyoura,p.used_unemp_benefit,p.unempwage_basis,p.alkanut_ansiosidonnainen,p.ove_paid,p.karenssia_jaljella,\
-        p.basis_wage,p.until_disab,p.until_student,p.until_outsider,p.life_left,p.humancapital = \
-            employment_status,kansanelake,tyoelake,pension,time_in_state,pinkslip,unemp_after_ra,\
-            tyoura,used_unemp_benefit,unempwage_basis,alkanut_ansiosidonnainen,ove_paid,karenssia_jaljella,\
-            basis_wage,until_disab,until_student,until_outsider,life_left,humancapital
 
     def stay_retired(self,p: Person,action: int,age: float,sattuma,intage: int,children_under3: int,children_under18: int,has_spouse: bool) -> None:
         '''
         Pysy tilassa vanhuuseläke (2)
         '''
-        # henkilön tila paikallisiksi muuttujiksi
-        raw_wage,paid_wage,pt_action,employment_status,kansanelake = p.wage,p.paid_wage,p.pt_action,p.empstate,p.kansanelake
-        tyoelake,pension,time_in_state,tyoura,used_unemp_benefit = p.tyoelake_maksussa,p.pension,p.tis,p.tyoura,p.used_unemp_benefit
-        pinkslip,unemp_after_ra,unempwage_basis,g,alkanut_ansiosidonnainen = p.pinkslip,p.unemp_after_ra,p.unempwage_basis,p.g,p.alkanut_ansiosidonnainen
-        ove_paid,basis_wage,is_spouse,until_disab,until_student = p.ove_paid,p.basis_wage,p.is_spouse,p.until_disab,p.until_student
-        until_outsider,life_left,humancapital,karenssia_jaljella = p.until_outsider,p.life_left,p.humancapital,p.karenssia_jaljella
-        karenssia_jaljella=0
+        p.karenssia_jaljella=0
         #if age >= self.min_retirementage: # ve
-        time_in_state += self.timestep
+        p.tis += self.timestep
 
         if self.randomness and self.unemp_limit_reemp:
             if (action in set([1,2])):
-                if not self.under_unemp_pt_reemp_rate(intage,g,tyoura,sattuma[7]): #sattuma[7]>self.unemp_reemp_pt_prob[intage,g] and self.randomness:
+                if not self.under_unemp_pt_reemp_rate(intage,p.g,p.tyoura,sattuma[7]): #sattuma[7]>self.unemp_reemp_pt_prob[intage,g] and self.randomness:
                     action = 0
             elif (action in set([3,4])):
-                if not self.under_unemp_ft_reemp_rate(intage,g,tyoura,sattuma[7]): #sattuma[7]>self.unemp_reemp_ft_prob[intage,g] and self.randomness:
-                    if self.under_unemp_pt_reemp_rate(intage,g,tyoura,sattuma[7]): #sattuma[7]<self.unemp_reemp_pt_prob[intage,g]:
+                if not self.under_unemp_ft_reemp_rate(intage,p.g,p.tyoura,sattuma[7]): #sattuma[7]>self.unemp_reemp_ft_prob[intage,g] and self.randomness:
+                    if self.under_unemp_pt_reemp_rate(intage,p.g,p.tyoura,sattuma[7]): #sattuma[7]<self.unemp_reemp_pt_prob[intage,g]:
                         action = 1
                     else:
                         action = 0
 
-        if age >= self.max_retirementage and pension>0:
-            employment_status = 2 # unchanged
-            tyoelake = tyoelake+self.scale_pension(pension,age,scale=False,unemp_after_ra=unemp_after_ra)/self.elakeindeksi
-            pension = 0
-            kansanelake = kansanelake 
+        if age >= self.max_retirementage and p.pension>0:
+            p.empstate = 2 # unchanged
+            p.tyoelake_maksussa = p.tyoelake_maksussa+self.scale_pension(p.pension,age,scale=False,unemp_after_ra=p.unemp_after_ra)/self.elakeindeksi
+            p.pension = 0
+            p.kansanelake = p.kansanelake 
 
         if action == 0:
-            employment_status = 2 # unchanged
-            tyoelake = self.elakeindeksi*tyoelake
-            kansanelake = kansanelake * self.kelaindeksi
+            p.empstate = 2 # unchanged
+            p.tyoelake_maksussa = self.elakeindeksi*p.tyoelake_maksussa
+            p.kansanelake = p.kansanelake * self.kelaindeksi
         elif action in (1,2):
-            employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,ove_paid,basis_wage=\
-                self.move_to_oa_parttime(raw_wage,pt_action,pension,age,kansanelake,tyoelake,employment_status,0,
-                    scale_acc=False,has_spouse=has_spouse,is_spouse=is_spouse)
+            self.move_to_oa_parttime(p, p.wage, age, 0, scale_acc=False, has_spouse=has_spouse)
         elif action in (3,4):
-            employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,ove_paid,basis_wage=\
-                self.move_to_oa_fulltime(raw_wage,pt_action,pension,age,kansanelake,tyoelake,employment_status,0,
-                    scale_acc=False,has_spouse=has_spouse,is_spouse=is_spouse) # type: ignore
+            self.move_to_oa_fulltime(p, p.wage, age, 0, scale_acc=False, has_spouse=has_spouse)
         elif action == 11:
-            employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,kansanelake,tyoelake,basis_wage,until_student,until_outsider=\
-                self.move_to_retdisab(pension,age,time_in_state,kansanelake,tyoelake,unemp_after_ra)
+            self.move_to_retdisab(p, age)
         else:
             print('error 221, action {} age {}'.format(action,age))
 
-        # kirjoitetaan tila takaisin henkilölle
-        p.empstate,p.kansanelake,p.tyoelake_maksussa,p.pension,p.tis,p.pinkslip,p.unemp_after_ra,\
-        p.tyoura,p.used_unemp_benefit,p.unempwage_basis,p.alkanut_ansiosidonnainen,p.ove_paid,p.karenssia_jaljella,\
-        p.basis_wage,p.until_disab,p.until_student,p.until_outsider,p.life_left,p.humancapital = \
-            employment_status,kansanelake,tyoelake,pension,time_in_state,pinkslip,unemp_after_ra,\
-            tyoura,used_unemp_benefit,unempwage_basis,alkanut_ansiosidonnainen,ove_paid,karenssia_jaljella,\
-            basis_wage,until_disab,until_student,until_outsider,life_left,humancapital
 
     def stay_motherleave(self,p: Person,action: int,age: float,sattuma,intage: int,children_under3: int,children_under18: int,has_spouse: bool) -> None:
         '''
@@ -3078,133 +3002,84 @@ class UnemploymentEnv_v12(gym.Env):
         työttömien työllistymistodennäköisyydellä (unemp_limit_reemp), muuten henkilö siirtyy
         työttömäksi ilman karenssia.
         '''
-        # henkilön tila paikallisiksi muuttujiksi
-        raw_wage,paid_wage,pt_action,employment_status,kansanelake = p.wage,p.paid_wage,p.pt_action,p.empstate,p.kansanelake
-        tyoelake,pension,time_in_state,toe,toekesto = p.tyoelake_maksussa,p.pension,p.tis,p.toe,p.toekesto
-        tyoura,used_unemp_benefit,pinkslip,unemp_after_ra,old_paid_wage = p.tyoura,p.used_unemp_benefit,p.pinkslip,p.unemp_after_ra,p.old_paid_wage
-        unempwage,unempwage_basis,g,alkanut_ansiosidonnainen,toe58 = p.unempwage,p.unempwage_basis,p.g,p.alkanut_ansiosidonnainen,p.toe58
-        ove_paid,basis_wage,is_spouse,until_disab,until_student = p.ove_paid,p.basis_wage,p.is_spouse,p.until_disab,p.until_student
-        until_outsider,life_left,humancapital,karenssia_jaljella,prefnoise = p.until_outsider,p.life_left,p.humancapital,p.karenssia_jaljella,p.prefnoise
         #exit_prb=np.random.uniform(0,80_000)
-        karenssia_jaljella=0
-        if time_in_state >= self.aitiysvapaa_kesto or sattuma[5] < self.aitiysvapaa_pois:
-            if time_in_state >= self.aitiysvapaa_kesto and sattuma[7] < self.nainen_jatkaa_kotihoidontuelle:
+        p.karenssia_jaljella=0
+        if p.tis >= self.aitiysvapaa_kesto or sattuma[5] < self.aitiysvapaa_pois:
+            if p.tis >= self.aitiysvapaa_kesto and sattuma[7] < self.nainen_jatkaa_kotihoidontuelle:
                 action = 3
 
             # tila 16: ei työpaikkaa, johon palata -> työllistyminen kuten työttömällä; jos ei onnistu, työttömäksi
-            ei_tyosuhdetta = employment_status == 16
+            ei_tyosuhdetta = p.empstate == 16
             if ei_tyosuhdetta and self.unemp_limit_reemp and self.randomness:
                 if action == 1:
-                    if not self.under_unemp_ft_reemp_rate(intage,g,tyoura,sattuma[8]):
-                        action = 4 if self.under_unemp_pt_reemp_rate(intage,g,tyoura,sattuma[8]) else 0
+                    if not self.under_unemp_ft_reemp_rate(intage,p.g,p.tyoura,sattuma[8]):
+                        action = 4 if self.under_unemp_pt_reemp_rate(intage,p.g,p.tyoura,sattuma[8]) else 0
                 elif action == 4:
-                    if not self.under_unemp_pt_reemp_rate(intage,g,tyoura,sattuma[8]):
+                    if not self.under_unemp_pt_reemp_rate(intage,p.g,p.tyoura,sattuma[8]):
                         action = 0
 
-            until_outsider = self.comp_time_to_outsider(5,age,g,has_spouse,prefnoise=prefnoise) # state 5 is not 11
-            until_student = self.comp_time_to_study(5,age,g)
+            p.until_outsider = self.comp_time_to_outsider(5,age,p.g,has_spouse,prefnoise=p.prefnoise) # state 5 is not 11
+            p.until_student = self.comp_time_to_study(5,age,p.g)
 
-            pinkslip = False # karenssi, jos eroaa
+            p.pinkslip = False # karenssi, jos eroaa
             if action == 0:
-                employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,\
-                    used_unemp_benefit,pinkslip,unemp_after_ra,unempwage_basis,alkanut_ansiosidonnainen,\
-                    karenssia_jaljella,ove_paid,basis_wage =\
-                    self.move_to_unemp(pension,old_paid_wage,age,kansanelake,tyoelake,toe,toekesto,pinkslip,tyoura,
-                        used_unemp_benefit,unemp_after_ra,unempwage,unempwage_basis,alkanut_ansiosidonnainen,toe58,ove_paid,has_spouse,is_spouse,humancapital,karenssia_jaljella)
+                self.move_to_unemp(p, age, has_spouse)
                 if ei_tyosuhdetta: # ei työpaikkaa, josta erota -> ei karenssia
-                    karenssia_jaljella = 0
+                    p.karenssia_jaljella = 0
             elif action == 1: #
-                employment_status,pension,tyoelake,paid_wage,time_in_state,tyoura,pinkslip,basis_wage=\
-                    self.move_to_fulltime(raw_wage,pt_action,pension,tyoelake,age,time_in_state,tyoura,pinkslip)
+                self.move_to_fulltime(p, age)
             elif action in (2,3): #
-                employment_status,pension,tyoelake,paid_wage,time_in_state,pinkslip,basis_wage = self.move_to_kht(pension,tyoelake,old_paid_wage,age)
+                self.move_to_kht(p, age)
             elif action == 4:
-                employment_status,pension,tyoelake,paid_wage,time_in_state,tyoura,pinkslip,basis_wage=\
-                    self.move_to_parttime(raw_wage,pt_action,pension,tyoelake,age,tyoura,time_in_state)
+                self.move_to_parttime(p, age)
             elif action == 11: # tk
-                employment_status,pension,kansanelake,tyoelake,paid_wage,time_in_state,ove_paid,basis_wage,until_disab,life_left,pinkslip=\
-                    self.move_to_disab(pension,old_paid_wage,age,unemp_after_ra,kansanelake,tyoelake,ove_paid,has_spouse,children_under18,is_spouse,life_left,pinkslip,from_state=p.empstate)
-                pinkslip = False
+                self.move_to_disab(p, age, has_spouse, children_under18)
+                p.pinkslip = False
             else:
                 print('Error 21')
         else:
-            tyoelake = tyoelake*self.elakeindeksi
-            time_in_state += self.timestep
+            p.tyoelake_maksussa = p.tyoelake_maksussa*self.elakeindeksi
+            p.tis += self.timestep
 
-        # kirjoitetaan tila takaisin henkilölle
-        p.empstate,p.kansanelake,p.tyoelake_maksussa,p.pension,p.tis,p.pinkslip,p.unemp_after_ra,\
-        p.tyoura,p.used_unemp_benefit,p.unempwage_basis,p.alkanut_ansiosidonnainen,p.ove_paid,p.karenssia_jaljella,\
-        p.basis_wage,p.until_disab,p.until_student,p.until_outsider,p.life_left,p.humancapital = \
-            employment_status,kansanelake,tyoelake,pension,time_in_state,pinkslip,unemp_after_ra,\
-            tyoura,used_unemp_benefit,unempwage_basis,alkanut_ansiosidonnainen,ove_paid,karenssia_jaljella,\
-            basis_wage,until_disab,until_student,until_outsider,life_left,humancapital
 
     def stay_fatherleave(self,p: Person,action: int,age: float,sattuma,intage: int,children_under3: int,children_under18: int,has_spouse: bool) -> None:
         '''
         Pysy tilassa isyysvapaa (6)
         '''
-        # henkilön tila paikallisiksi muuttujiksi
-        raw_wage,paid_wage,pt_action,employment_status,kansanelake = p.wage,p.paid_wage,p.pt_action,p.empstate,p.kansanelake
-        tyoelake,pension,time_in_state,toe,toekesto = p.tyoelake_maksussa,p.pension,p.tis,p.toe,p.toekesto
-        tyoura,used_unemp_benefit,pinkslip,unemp_after_ra,old_paid_wage = p.tyoura,p.used_unemp_benefit,p.pinkslip,p.unemp_after_ra,p.old_paid_wage
-        unempwage,unempwage_basis,g,alkanut_ansiosidonnainen,toe58 = p.unempwage,p.unempwage_basis,p.g,p.alkanut_ansiosidonnainen,p.toe58
-        ove_paid,basis_wage,is_spouse,until_disab,until_student = p.ove_paid,p.basis_wage,p.is_spouse,p.until_disab,p.until_student
-        until_outsider,life_left,humancapital,karenssia_jaljella,prefnoise = p.until_outsider,p.life_left,p.humancapital,p.karenssia_jaljella,p.prefnoise
-        karenssia_jaljella=0
-        if time_in_state >= self.isyysvapaa_kesto:
-            until_outsider = self.comp_time_to_outsider(6,age,g,has_spouse,prefnoise=prefnoise) # state 6 is not 11
-            until_student = self.comp_time_to_study(0,age,g)
+        p.karenssia_jaljella=0
+        if p.tis >= self.isyysvapaa_kesto:
+            p.until_outsider = self.comp_time_to_outsider(6,age,p.g,has_spouse,prefnoise=p.prefnoise) # state 6 is not 11
+            p.until_student = self.comp_time_to_study(0,age,p.g)
 
             if sattuma[7]<self.mies_jatkaa_kotihoidontuelle:
                 action = 3
 
-            pinkslip = False # karenssi, jos eroaa
+            p.pinkslip = False # karenssi, jos eroaa
             if action == 0:
-                employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,\
-                    used_unemp_benefit,pinkslip,unemp_after_ra,unempwage_basis,\
-                    alkanut_ansiosidonnainen,karenssia_jaljella,ove_paid,basis_wage=\
-                    self.move_to_unemp(pension, old_paid_wage, age,kansanelake,tyoelake,toe,toekesto,pinkslip,tyoura,
-                        used_unemp_benefit,unemp_after_ra,unempwage,unempwage_basis,alkanut_ansiosidonnainen,toe58,ove_paid,bool(has_spouse),is_spouse,humancapital,karenssia_jaljella)
+                self.move_to_unemp(p, age, bool(has_spouse))
             elif action == 1: #
                 # ei vaikutusta palkkaan
-                employment_status,pension,tyoelake,paid_wage,time_in_state,tyoura,pinkslip,basis_wage=\
-                    self.move_to_fulltime(raw_wage,pt_action,pension,tyoelake,age,0,tyoura,pinkslip)
+                self.move_to_fulltime(p, age)
             elif action in (2,3): #
-                employment_status,pension,tyoelake,paid_wage,time_in_state,pinkslip,basis_wage = self.move_to_kht(pension,tyoelake,old_paid_wage,age)
+                self.move_to_kht(p, age)
             elif action == 4:
-                employment_status,pension,tyoelake,paid_wage,time_in_state,tyoura,pinkslip,basis_wage=\
-                    self.move_to_parttime(raw_wage,pt_action,pension,tyoelake,age,tyoura,0)
+                self.move_to_parttime(p, age)
             elif action == 11: # tk
-                employment_status,pension,kansanelake,tyoelake,paid_wage,time_in_state,ove_paid,basis_wage,until_disab,life_left,pinkslip=\
-                    self.move_to_disab(pension,old_paid_wage,age,unemp_after_ra,kansanelake,tyoelake,ove_paid,bool(has_spouse),children_under18,is_spouse,life_left,pinkslip,from_state=p.empstate)
+                self.move_to_disab(p, age, bool(has_spouse), children_under18)
             else:
                 print('Error 23')
         else:
-            tyoelake=tyoelake*self.elakeindeksi
-            time_in_state += self.timestep
+            p.tyoelake_maksussa=p.tyoelake_maksussa*self.elakeindeksi
+            p.tis += self.timestep
 
-        # kirjoitetaan tila takaisin henkilölle
-        p.empstate,p.kansanelake,p.tyoelake_maksussa,p.pension,p.tis,p.pinkslip,p.unemp_after_ra,\
-        p.tyoura,p.used_unemp_benefit,p.unempwage_basis,p.alkanut_ansiosidonnainen,p.ove_paid,p.karenssia_jaljella,\
-        p.basis_wage,p.until_disab,p.until_student,p.until_outsider,p.life_left,p.humancapital = \
-            employment_status,kansanelake,tyoelake,pension,time_in_state,pinkslip,unemp_after_ra,\
-            tyoura,used_unemp_benefit,unempwage_basis,alkanut_ansiosidonnainen,ove_paid,karenssia_jaljella,\
-            basis_wage,until_disab,until_student,until_outsider,life_left,humancapital
 
     def stay_kht(self,p: Person,action: int,age: float,sattuma,intage: int,children_under3: int,children_under18: int,has_spouse: bool) -> None:
         '''
         Pysy tilassa kotihoidontuki (0)
         '''
-        # henkilön tila paikallisiksi muuttujiksi
-        raw_wage,paid_wage,pt_action,employment_status,kansanelake = p.wage,p.paid_wage,p.pt_action,p.empstate,p.kansanelake
-        tyoelake,pension,time_in_state,toe,toekesto = p.tyoelake_maksussa,p.pension,p.tis,p.toe,p.toekesto
-        tyoura,used_unemp_benefit,pinkslip,unemp_after_ra,old_paid_wage = p.tyoura,p.used_unemp_benefit,p.pinkslip,p.unemp_after_ra,p.old_paid_wage
-        unempwage,unempwage_basis,alkanut_ansiosidonnainen,toe58,ove_paid = p.unempwage,p.unempwage_basis,p.alkanut_ansiosidonnainen,p.toe58,p.ove_paid
-        basis_wage,is_spouse,until_disab,until_student,until_outsider = p.basis_wage,p.is_spouse,p.until_disab,p.until_student,p.until_outsider
-        life_left,humancapital,karenssia_jaljella = p.life_left,p.humancapital,p.karenssia_jaljella
-        karenssia_jaljella=0
+        p.karenssia_jaljella=0
 
-        if (action == 0) and (time_in_state>self.kht_kesto or children_under3<1) and not self.perustulo: # jos etuus loppuu ja yritys jäädä etuudelle, siirtymä satunnaisesti
+        if (action == 0) and (p.tis>self.kht_kesto or children_under3<1) and not self.perustulo: # jos etuus loppuu ja yritys jäädä etuudelle, siirtymä satunnaisesti
             if self.randomness:
                 s=sattuma[5] #np.random.uniform()
             else:
@@ -3218,397 +3093,251 @@ class UnemploymentEnv_v12(gym.Env):
                 action = 3
 
         if age >= self.min_retirementage: # ve
-            employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,ove_paid,basis_wage,until_student,until_outsider=\
-                self.move_to_retirement(pension,age,kansanelake,tyoelake,employment_status,
-                    unemp_after_ra,all_acc=True,scale_acc=True,has_spouse=has_spouse,is_spouse=is_spouse)
-        elif (action == 0) and ((time_in_state <= self.kht_kesto and children_under3>0) or (self.perustulo and children_under18>0)): # jos perustulo, ei aikarajoitetta
-            employment_status = 7 # stay
-            time_in_state += self.timestep
-            tyoelake = tyoelake*self.elakeindeksi
+            self.move_to_retirement(p, age, p.unemp_after_ra, all_acc=True, scale_acc=True, has_spouse=has_spouse)
+        elif (action == 0) and ((p.tis <= self.kht_kesto and children_under3>0) or (self.perustulo and children_under18>0)): # jos perustulo, ei aikarajoitetta
+            p.empstate = 7 # stay
+            p.tis += self.timestep
+            p.tyoelake_maksussa = p.tyoelake_maksussa*self.elakeindeksi
         elif action in (1,4): #
-            pinkslip = False # karenssia
-            employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,\
-                used_unemp_benefit,pinkslip,unemp_after_ra,unempwage_basis,\
-                alkanut_ansiosidonnainen,karenssia_jaljella,ove_paid,basis_wage=\
-                self.move_to_unemp(pension,old_paid_wage,age,kansanelake,tyoelake,toe,toekesto,pinkslip,tyoura,
-                    used_unemp_benefit,unemp_after_ra,unempwage,unempwage_basis,alkanut_ansiosidonnainen,toe58,ove_paid,bool(has_spouse),is_spouse,humancapital,karenssia_jaljella)
+            p.pinkslip = False # karenssia
+            self.move_to_unemp(p, age, bool(has_spouse))
         elif action == 2: # töihin
-            employment_status,pension,tyoelake,paid_wage,time_in_state,tyoura,pinkslip,basis_wage=\
-                self.move_to_fulltime(raw_wage,pt_action,pension,tyoelake,age,time_in_state,tyoura,pinkslip)
+            self.move_to_fulltime(p, age)
         elif action == 3: # osa-aikatöihin
-            employment_status,pension,tyoelake,paid_wage,time_in_state,tyoura,pinkslip,basis_wage=\
-                self.move_to_parttime(raw_wage,pt_action,pension,tyoelake,age,tyoura,time_in_state)
+            self.move_to_parttime(p, age)
         elif action == 11: # tk
-            employment_status,pension,kansanelake,tyoelake,paid_wage,time_in_state,ove_paid,basis_wage,until_disab,life_left,pinkslip=\
-                self.move_to_disab(pension,old_paid_wage,age,unemp_after_ra,kansanelake,tyoelake,ove_paid,has_spouse,children_under18,is_spouse,life_left,pinkslip,from_state=p.empstate)
+            self.move_to_disab(p, age, has_spouse, children_under18)
         else:
             print('Error 25')
 
-        # kirjoitetaan tila takaisin henkilölle
-        p.empstate,p.kansanelake,p.tyoelake_maksussa,p.pension,p.tis,p.pinkslip,p.unemp_after_ra,\
-        p.tyoura,p.used_unemp_benefit,p.unempwage_basis,p.alkanut_ansiosidonnainen,p.ove_paid,p.karenssia_jaljella,\
-        p.basis_wage,p.until_disab,p.until_student,p.until_outsider,p.life_left,p.humancapital = \
-            employment_status,kansanelake,tyoelake,pension,time_in_state,pinkslip,unemp_after_ra,\
-            tyoura,used_unemp_benefit,unempwage_basis,alkanut_ansiosidonnainen,ove_paid,karenssia_jaljella,\
-            basis_wage,until_disab,until_student,until_outsider,life_left,humancapital
 
     def stay_student(self,p: Person,action: int,age: float,sattuma,intage: int,children_under3: int,children_under18: int,has_spouse: bool) -> None:
         '''
         Pysy tilassa opiskelija (12)
         '''
-        # henkilön tila paikallisiksi muuttujiksi
-        raw_wage,paid_wage,pt_action,employment_status,kansanelake = p.wage,p.paid_wage,p.pt_action,p.empstate,p.kansanelake
-        tyoelake,pension,time_in_state,toe,toekesto = p.tyoelake_maksussa,p.pension,p.tis,p.toe,p.toekesto
-        tyoura,used_unemp_benefit,pinkslip,unemp_after_ra,old_paid_wage = p.tyoura,p.used_unemp_benefit,p.pinkslip,p.unemp_after_ra,p.old_paid_wage
-        unempwage,unempwage_basis,g,alkanut_ansiosidonnainen,toe58 = p.unempwage,p.unempwage_basis,p.g,p.alkanut_ansiosidonnainen,p.toe58
-        ove_paid,basis_wage,is_spouse,until_disab,until_student = p.ove_paid,p.basis_wage,p.is_spouse,p.until_disab,p.until_student
-        until_outsider,life_left,humancapital,karenssia_jaljella = p.until_outsider,p.life_left,p.humancapital,p.karenssia_jaljella
 
-        pinkslip = False # karenssia
+        p.pinkslip = False # karenssia
         #karenssia_jaljella=0
-        humancapital += self.timestep
+        p.humancapital += self.timestep
 
         if age >= self.min_retirementage:
-            employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,ove_paid,basis_wage,until_student,until_outsider=\
-                self.move_to_retirement(pension,age,kansanelake,tyoelake,employment_status,
-                    unemp_after_ra,all_acc=True,scale_acc=True,has_spouse=has_spouse,is_spouse=is_spouse)
-            unempwage_basis,alkanut_ansiosidonnainen=0,False
+            self.move_to_retirement(p, age, p.unemp_after_ra, all_acc=True, scale_acc=True, has_spouse=has_spouse)
+            p.unempwage_basis,p.alkanut_ansiosidonnainen=0,False
         else:
             # after at most 10 years, move out of being a student
-            if until_student > 0 and time_in_state < 10:
-                employment_status = 12 # unchanged
-                time_in_state += self.timestep
-                tyoelake = tyoelake*self.elakeindeksi
+            if p.until_student > 0 and p.tis < 10:
+                p.empstate = 12 # unchanged
+                p.tis += self.timestep
+                p.tyoelake_maksussa = p.tyoelake_maksussa*self.elakeindeksi
             else:
                 if (action == 0) and self.unemp_limit_reemp: # and intage<40:
-                    if sattuma[7] > self.student_reemp_ft_prob[intage,g] and self.randomness:
-                        if sattuma[7] < self.student_reemp_pt_prob[intage,g]:
+                    if sattuma[7] > self.student_reemp_ft_prob[intage,p.g] and self.randomness:
+                        if sattuma[7] < self.student_reemp_pt_prob[intage,p.g]:
                             action = 3
                         else:
                             action = 2
                     else:
                         action = 0
                 elif (action in {3,4,5}) and self.unemp_limit_reemp: # and intage<40:
-                    if sattuma[7]>self.student_reemp_pt_prob[intage,g] and self.randomness:
+                    if sattuma[7]>self.student_reemp_pt_prob[intage,p.g] and self.randomness:
                         action = 2
 
-                until_student = self.comp_time_to_study(0,age,g) # state 0 is not state 11
+                p.until_student = self.comp_time_to_study(0,age,p.g) # state 0 is not state 11
                 if action == 0: #
-                    employment_status,pension,tyoelake,paid_wage,time_in_state,tyoura,pinkslip,basis_wage=\
-                        self.move_to_fulltime(raw_wage,pt_action,pension,tyoelake,age,0,tyoura,pinkslip)
+                    self.move_to_fulltime(p, age)
                 elif action == 1: #
                     if children_under3>0:
-                        employment_status,pension,tyoelake,paid_wage,time_in_state,pinkslip,basis_wage = self.move_to_kht(pension,tyoelake,old_paid_wage,age)
+                        self.move_to_kht(p, age)
                     else:
-                        employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,\
-                            used_unemp_benefit,pinkslip,unemp_after_ra,unempwage_basis,\
-                            alkanut_ansiosidonnainen,karenssia_jaljella,ove_paid,basis_wage=\
-                            self.move_to_unemp(pension,old_paid_wage,age,kansanelake,tyoelake,toe,toekesto,pinkslip,tyoura,
-                                used_unemp_benefit,unemp_after_ra,unempwage,unempwage_basis,alkanut_ansiosidonnainen,toe58,ove_paid,bool(has_spouse),is_spouse,humancapital,karenssia_jaljella,estäväetuus=True)
+                        self.move_to_unemp(p, age, bool(has_spouse), estäväetuus=True)
                 elif action == 2:
-                    employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,\
-                        used_unemp_benefit,pinkslip,unemp_after_ra,unempwage_basis,\
-                        alkanut_ansiosidonnainen,karenssia_jaljella,ove_paid,basis_wage=\
-                        self.move_to_unemp(pension,old_paid_wage,age,kansanelake,tyoelake,toe,toekesto,pinkslip,tyoura,
-                            used_unemp_benefit,unemp_after_ra,unempwage,unempwage_basis,alkanut_ansiosidonnainen,toe58,ove_paid,bool(has_spouse),is_spouse,humancapital,karenssia_jaljella,estäväetuus=True)
+                    self.move_to_unemp(p, age, bool(has_spouse), estäväetuus=True)
                 elif action in (3,4,5):
-                    employment_status,pension,tyoelake,paid_wage,time_in_state,tyoura,pinkslip,basis_wage=\
-                        self.move_to_parttime(raw_wage,pt_action,pension,tyoelake,age,tyoura,time_in_state)
+                    self.move_to_parttime(p, age)
                 elif action == 11: # tk
-                    employment_status,pension,kansanelake,tyoelake,paid_wage,time_in_state,ove_paid,basis_wage,until_disab,life_left,pinkslip=\
-                        self.move_to_disab(pension,old_paid_wage,age,unemp_after_ra,kansanelake,tyoelake,ove_paid,has_spouse,children_under18,is_spouse,life_left,pinkslip,from_state=p.empstate)
+                    self.move_to_disab(p, age, has_spouse, children_under18)
                 else:
                     print('error 29: ',action)
 
-        # kirjoitetaan tila takaisin henkilölle
-        p.empstate,p.kansanelake,p.tyoelake_maksussa,p.pension,p.tis,p.pinkslip,p.unemp_after_ra,\
-        p.tyoura,p.used_unemp_benefit,p.unempwage_basis,p.alkanut_ansiosidonnainen,p.ove_paid,p.karenssia_jaljella,\
-        p.basis_wage,p.until_disab,p.until_student,p.until_outsider,p.life_left,p.humancapital = \
-            employment_status,kansanelake,tyoelake,pension,time_in_state,pinkslip,unemp_after_ra,\
-            tyoura,used_unemp_benefit,unempwage_basis,alkanut_ansiosidonnainen,ove_paid,karenssia_jaljella,\
-            basis_wage,until_disab,until_student,until_outsider,life_left,humancapital
 
     def stay_oa_parttime(self,p: Person,action: int,age: float,sattuma,intage: int,children_under3: int,children_under18: int,has_spouse: bool) -> None:
         '''
         Pysy tilassa ve+(osa-aikatyö) (0)
         '''
-        # henkilön tila paikallisiksi muuttujiksi
-        raw_wage,paid_wage,pt_action,employment_status,kansanelake = p.wage,p.paid_wage,p.pt_action,p.empstate,p.kansanelake
-        tyoelake,pension,time_in_state,tyoura,used_unemp_benefit = p.tyoelake_maksussa,p.pension,p.tis,p.tyoura,p.used_unemp_benefit
-        pinkslip,unemp_after_ra,unempwage_basis,g,alkanut_ansiosidonnainen = p.pinkslip,p.unemp_after_ra,p.unempwage_basis,p.g,p.alkanut_ansiosidonnainen
-        ove_paid,basis_wage,is_spouse,until_disab,until_student = p.ove_paid,p.basis_wage,p.is_spouse,p.until_disab,p.until_student
-        until_outsider,life_left,humancapital,karenssia_jaljella,prefnoise = p.until_outsider,p.life_left,p.humancapital,p.karenssia_jaljella,p.prefnoise
 
-        karenssia_jaljella=0
+        p.karenssia_jaljella=0
 
         # irtisanominen
-        if sattuma[1]<self.pinkslip_prob(g,intage,prefnoise):
+        if sattuma[1]<self.pinkslip_prob(p.g,intage,p.prefnoise):
             action = 4 # ve:lle
-            pinkslip = True
+            p.pinkslip = True
 
         if (action in {2,3}) and self.unemp_limit_reemp:
-            if sattuma[7]>self.parttime_fullemp_prob[intage,g] and self.randomness: # FIXME
+            if sattuma[7]>self.parttime_fullemp_prob[intage,p.g] and self.randomness: # FIXME
                 action = 0
 
         if action == 0: # jatkaa osa-aikatöissä, ei voi saada työttämyyspäivärahaa
-            employment_status = 8 # unchanged
-            time_in_state += self.timestep
-            tyoelake = self.elakeindeksi * tyoelake
-            kansanelake = kansanelake * self.kelaindeksi
+            p.empstate = 8 # unchanged
+            p.tis += self.timestep
+            p.tyoelake_maksussa = self.elakeindeksi * p.tyoelake_maksussa
+            p.kansanelake = p.kansanelake * self.kelaindeksi
         elif action in (2,3): # jatkaa täysin töissä, ei voi saada työttämyyspäivärahaa
-            employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,ove_paid,basis_wage=\
-                self.move_to_oa_fulltime(raw_wage,pt_action,pension,age,kansanelake,tyoelake,employment_status,
-                        0,scale_acc=False,has_spouse=has_spouse,is_spouse=is_spouse)
+            self.move_to_oa_fulltime(p, p.wage, age, 0, scale_acc=False, has_spouse=has_spouse)
         elif action in (1,4): # eläkkeelle, eläkeaikana karttunutta eläkettä ei vielä maksuun
-            employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,ove_paid,basis_wage,until_student,until_outsider=\
-                self.move_to_retirement(pension,age,kansanelake,tyoelake,employment_status,
-                    0,all_acc=False,scale_acc=False,has_spouse=has_spouse,is_spouse=is_spouse)
+            self.move_to_retirement(p, age, 0, all_acc=False, scale_acc=False, has_spouse=has_spouse)
         elif action == 11:
             # no more working, move to "disab" with no change in paid_pension
-            employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,kansanelake,tyoelake,basis_wage,until_student,until_outsider=\
-                self.move_to_retdisab(pension,age,time_in_state,kansanelake,tyoelake,unemp_after_ra)
+            self.move_to_retdisab(p, age)
         else:
             print('error 14, action {} age {}'.format(action,age))
 
-        # kirjoitetaan tila takaisin henkilölle
-        p.empstate,p.kansanelake,p.tyoelake_maksussa,p.pension,p.tis,p.pinkslip,p.unemp_after_ra,\
-        p.tyoura,p.used_unemp_benefit,p.unempwage_basis,p.alkanut_ansiosidonnainen,p.ove_paid,p.karenssia_jaljella,\
-        p.basis_wage,p.until_disab,p.until_student,p.until_outsider,p.life_left,p.humancapital = \
-            employment_status,kansanelake,tyoelake,pension,time_in_state,pinkslip,unemp_after_ra,\
-            tyoura,used_unemp_benefit,unempwage_basis,alkanut_ansiosidonnainen,ove_paid,karenssia_jaljella,\
-            basis_wage,until_disab,until_student,until_outsider,life_left,humancapital
 
     def stay_oa_fulltime(self,p: Person,action: int,age: float,sattuma,intage: int,children_under3: int,children_under18: int,has_spouse: bool) -> None:
         '''
         Pysy tilassa ve+työ (9)
         '''
-        # henkilön tila paikallisiksi muuttujiksi
-        raw_wage,paid_wage,pt_action,employment_status,kansanelake = p.wage,p.paid_wage,p.pt_action,p.empstate,p.kansanelake
-        tyoelake,pension,time_in_state,tyoura,used_unemp_benefit = p.tyoelake_maksussa,p.pension,p.tis,p.tyoura,p.used_unemp_benefit
-        pinkslip,unemp_after_ra,unempwage_basis,g,alkanut_ansiosidonnainen = p.pinkslip,p.unemp_after_ra,p.unempwage_basis,p.g,p.alkanut_ansiosidonnainen
-        ove_paid,basis_wage,is_spouse,until_disab,until_student = p.ove_paid,p.basis_wage,p.is_spouse,p.until_disab,p.until_student
-        until_outsider,life_left,humancapital,karenssia_jaljella,prefnoise = p.until_outsider,p.life_left,p.humancapital,p.karenssia_jaljella,p.prefnoise
 
-        karenssia_jaljella=0
+        p.karenssia_jaljella=0
 
         # irtisanominen
-        if sattuma[1]<self.pinkslip_prob(g,intage,prefnoise):
+        if sattuma[1]<self.pinkslip_prob(p.g,intage,p.prefnoise):
             action = 4 # ve:lle
-            pinkslip = True
+            p.pinkslip = True
 
         if action == 0: # jatkaa töissä, ei voi saada työttämyyspäivärahaa
-            employment_status = 9 # unchanged
-            time_in_state += self.timestep
-            tyoelake = tyoelake * self.elakeindeksi
-            kansanelake = kansanelake * self.kelaindeksi
+            p.empstate = 9 # unchanged
+            p.tis += self.timestep
+            p.tyoelake_maksussa = p.tyoelake_maksussa * self.elakeindeksi
+            p.kansanelake = p.kansanelake * self.kelaindeksi
         elif action in (1,2): # jatkaa osa-aikatöissä, ei voi saada työttämyyspäivärahaa
-            employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,ove_paid,basis_wage=\
-                self.move_to_oa_parttime(raw_wage,pt_action,pension,age,kansanelake,tyoelake,employment_status,0,
-                    scale_acc=False,has_spouse=has_spouse,is_spouse=is_spouse)
+            self.move_to_oa_parttime(p, p.wage, age, 0, scale_acc=False, has_spouse=has_spouse)
         elif action in (3,4): # eläkkeelle, eläkeaikana karttunutta eläkettä ei vielä maksuun
-            employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,ove_paid,basis_wage,until_student,until_outsider=\
-                self.move_to_retirement(pension,age,kansanelake,tyoelake,employment_status,0,
-                    all_acc=False,scale_acc=False,has_spouse=has_spouse,is_spouse=is_spouse)
+            self.move_to_retirement(p, age, 0, all_acc=False, scale_acc=False, has_spouse=has_spouse)
         elif action == 11:
             # no more working, move to "disab" with no change in paid_pension
-            employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,kansanelake,tyoelake,basis_wage,until_student,until_outsider=\
-                self.move_to_retdisab(pension,age,time_in_state,kansanelake,tyoelake,unemp_after_ra)
+            self.move_to_retdisab(p, age)
         else:
             print('error 14, action {} age {}'.format(action,age))
 
-        # kirjoitetaan tila takaisin henkilölle
-        p.empstate,p.kansanelake,p.tyoelake_maksussa,p.pension,p.tis,p.pinkslip,p.unemp_after_ra,\
-        p.tyoura,p.used_unemp_benefit,p.unempwage_basis,p.alkanut_ansiosidonnainen,p.ove_paid,p.karenssia_jaljella,\
-        p.basis_wage,p.until_disab,p.until_student,p.until_outsider,p.life_left,p.humancapital = \
-            employment_status,kansanelake,tyoelake,pension,time_in_state,pinkslip,unemp_after_ra,\
-            tyoura,used_unemp_benefit,unempwage_basis,alkanut_ansiosidonnainen,ove_paid,karenssia_jaljella,\
-            basis_wage,until_disab,until_student,until_outsider,life_left,humancapital
 
     def stay_parttime(self,p: Person,action: int,age: float,sattuma,intage: int,children_under3: int,children_under18: int,has_spouse: bool) -> None:
         '''
         Pysy tilassa osa-aikatyö (0)
         '''
-        # henkilön tila paikallisiksi muuttujiksi
-        raw_wage,paid_wage,pt_action,employment_status,kansanelake = p.wage,p.paid_wage,p.pt_action,p.empstate,p.kansanelake
-        tyoelake,pension,time_in_state,toe,toekesto = p.tyoelake_maksussa,p.pension,p.tis,p.toe,p.toekesto
-        tyoura,used_unemp_benefit,pinkslip,unemp_after_ra,old_paid_wage = p.tyoura,p.used_unemp_benefit,p.pinkslip,p.unemp_after_ra,p.old_paid_wage
-        unempwage,unempwage_basis,g,alkanut_ansiosidonnainen,toe58 = p.unempwage,p.unempwage_basis,p.g,p.alkanut_ansiosidonnainen,p.toe58
-        ove_paid,basis_wage,is_spouse,until_disab,until_student = p.ove_paid,p.basis_wage,p.is_spouse,p.until_disab,p.until_student
-        until_outsider,life_left,humancapital,karenssia_jaljella,prefnoise = p.until_outsider,p.life_left,p.humancapital,p.karenssia_jaljella,p.prefnoise
 
-        time_in_state += self.timestep
-        karenssia_jaljella=0
+        p.tis += self.timestep
+        p.karenssia_jaljella=0
 
         # irtisanominen
-        if sattuma[1]<self.pinkslip_prob(g,intage,prefnoise):
+        if sattuma[1]<self.pinkslip_prob(p.g,intage,p.prefnoise):
             if age<self.min_retirementage:
                 action=1 # unemp
-                pinkslip = True
+                p.pinkslip = True
             else:
                 action=2 # ve
-                pinkslip = True
+                p.pinkslip = True
         else:
-            pinkslip = False
+            p.pinkslip = False
 
         if action == 3: # or (action == 4 and age<self.min_retirementage):
-            if sattuma[7]>self.parttime_fullemp_prob[intage,g] and self.randomness:
+            if sattuma[7]>self.parttime_fullemp_prob[intage,p.g] and self.randomness:
                 action = 0
 
         if action == 0: 
-            employment_status = 10 # unchanged
-            tyoura += self.timestep
+            p.empstate = 10 # unchanged
+            p.tyoura += self.timestep
 
-            tyoelake=tyoelake*self.elakeindeksi
+            p.tyoelake_maksussa=p.tyoelake_maksussa*self.elakeindeksi
         elif action == 1: # työttömäksi
-            employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,\
-                used_unemp_benefit,pinkslip,unemp_after_ra,unempwage_basis,\
-                alkanut_ansiosidonnainen,karenssia_jaljella,ove_paid,basis_wage=\
-                self.move_to_unemp(pension,old_paid_wage,age,kansanelake,tyoelake,toe,toekesto,pinkslip,tyoura,
-                    used_unemp_benefit,unemp_after_ra,unempwage,unempwage_basis,
-                    alkanut_ansiosidonnainen,toe58,ove_paid,bool(has_spouse),is_spouse,humancapital,karenssia_jaljella,tulee_tyosta=True)
+            self.move_to_unemp(p, age, bool(has_spouse), tulee_tyosta=True)
         elif action==3:
-            employment_status,pension,tyoelake,paid_wage,time_in_state,tyoura,pinkslip,basis_wage=\
-                self.move_to_fulltime(raw_wage,pt_action,pension,tyoelake,age,0,tyoura,pinkslip)
+            self.move_to_fulltime(p, age)
         elif action==2:
             if age >= self.min_retirementage:
-                employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,ove_paid,basis_wage,until_student,until_outsider=\
-                    self.move_to_retirement(pension,age,kansanelake,tyoelake,employment_status,
-                        unemp_after_ra,all_acc=True,scale_acc=True,has_spouse=has_spouse,is_spouse=is_spouse)
+                self.move_to_retirement(p, age, p.unemp_after_ra, all_acc=True, scale_acc=True, has_spouse=has_spouse)
             elif children_under3>0:
-                employment_status,pension,tyoelake,paid_wage,time_in_state,pinkslip,basis_wage=\
-                    self.move_to_kht(pension,tyoelake,old_paid_wage,age)
+                self.move_to_kht(p, age)
             else:
-                employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,\
-                    used_unemp_benefit,pinkslip,unemp_after_ra,unempwage_basis,\
-                    alkanut_ansiosidonnainen,karenssia_jaljella,ove_paid,basis_wage=\
-                    self.move_to_unemp(pension,old_paid_wage,age,kansanelake,tyoelake,toe,toekesto,pinkslip,tyoura,
-                        used_unemp_benefit,unemp_after_ra,unempwage,unempwage_basis,alkanut_ansiosidonnainen,toe58,ove_paid,bool(has_spouse),is_spouse,humancapital,karenssia_jaljella,tulee_tyosta=True)
+                self.move_to_unemp(p, age, bool(has_spouse), tulee_tyosta=True)
         elif action==4: # move to oa_work or ove_paid
             if age >= self.min_retirementage:
-                employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,ove_paid,basis_wage=\
-                    self.move_to_oa_parttime(raw_wage,pt_action,pension,age,kansanelake,tyoelake,employment_status,
-                        unemp_after_ra,scale_acc=True,has_spouse=has_spouse,is_spouse=is_spouse)
+                self.move_to_oa_parttime(p, p.wage, age, p.unemp_after_ra, scale_acc=True, has_spouse=has_spouse)
             else:
-                if (not ove_paid) and (age >= self.min_ove_age):
-                    pension,tyoelake,ove_paid = self.move_to_ove(employment_status,pension,tyoelake,ove_paid,age,unemp_after_ra)
+                if (not p.ove_paid) and (age >= self.min_ove_age):
+                    self.move_to_ove(p, age)
 
-                employment_status = 10 # unchanged
-                tyoura += self.timestep
+                p.empstate = 10 # unchanged
+                p.tyoura += self.timestep
 
-                tyoelake = tyoelake*self.elakeindeksi
+                p.tyoelake_maksussa = p.tyoelake_maksussa*self.elakeindeksi
 
                 #employment_status,pension,tyoelake,paid_wage,time_in_state,tyoura,pinkslip,basis_wage=\
                 #    self.move_to_fulltime(wage,pt_action,pension,tyoelake,age,0,tyoura,pinkslip)
         elif action == 11: # tk
-            employment_status,pension,kansanelake,tyoelake,paid_wage,time_in_state,ove_paid,basis_wage,until_disab,life_left,pinkslip=\
-                self.move_to_disab(pension,old_paid_wage,age,unemp_after_ra,kansanelake,tyoelake,ove_paid,has_spouse,children_under18,is_spouse,life_left,pinkslip,from_state=p.empstate)
+            self.move_to_disab(p, age, has_spouse, children_under18)
         else:
             print('error 12')
 
-        # kirjoitetaan tila takaisin henkilölle
-        p.empstate,p.kansanelake,p.tyoelake_maksussa,p.pension,p.tis,p.pinkslip,p.unemp_after_ra,\
-        p.tyoura,p.used_unemp_benefit,p.unempwage_basis,p.alkanut_ansiosidonnainen,p.ove_paid,p.karenssia_jaljella,\
-        p.basis_wage,p.until_disab,p.until_student,p.until_outsider,p.life_left,p.humancapital = \
-            employment_status,kansanelake,tyoelake,pension,time_in_state,pinkslip,unemp_after_ra,\
-            tyoura,used_unemp_benefit,unempwage_basis,alkanut_ansiosidonnainen,ove_paid,karenssia_jaljella,\
-            basis_wage,until_disab,until_student,until_outsider,life_left,humancapital
 
     def stay_outsider(self,p: Person,action: int,age: float,sattuma,intage: int,children_under3: int,children_under18: int,has_spouse: bool) -> None:
         '''
         Pysy tilassa työvoiman ulkopuolella (11)
         '''
-        # henkilön tila paikallisiksi muuttujiksi
-        raw_wage,paid_wage,pt_action,employment_status,kansanelake = p.wage,p.paid_wage,p.pt_action,p.empstate,p.kansanelake
-        tyoelake,pension,time_in_state,toe,toekesto = p.tyoelake_maksussa,p.pension,p.tis,p.toe,p.toekesto
-        tyoura,used_unemp_benefit,pinkslip,unemp_after_ra,old_paid_wage = p.tyoura,p.used_unemp_benefit,p.pinkslip,p.unemp_after_ra,p.old_paid_wage
-        unempwage,unempwage_basis,g,alkanut_ansiosidonnainen,toe58 = p.unempwage,p.unempwage_basis,p.g,p.alkanut_ansiosidonnainen,p.toe58
-        ove_paid,basis_wage,is_spouse,until_disab,until_student = p.ove_paid,p.basis_wage,p.is_spouse,p.until_disab,p.until_student
-        until_outsider,life_left,humancapital,karenssia_jaljella,prefnoise = p.until_outsider,p.life_left,p.humancapital,p.karenssia_jaljella,p.prefnoise
-        karenssia_jaljella=0
+        p.karenssia_jaljella=0
 
         if age >= 75: #self.max_retirementage:
-            employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,ove_paid,basis_wage,until_student,until_outsider=\
-                self.move_to_retirement(pension,age,kansanelake,tyoelake,employment_status,
-                    unemp_after_ra,all_acc=True,scale_acc=True,has_spouse=has_spouse,is_spouse=is_spouse)
+            self.move_to_retirement(p, age, p.unemp_after_ra, all_acc=True, scale_acc=True, has_spouse=has_spouse)
         #elif sattuma[5] >= self.outsider_outrate[intage,g]:
-        elif until_outsider > 0.0:
-            time_in_state += self.timestep
-            employment_status = 11 # unchanged
-            tyoelake = tyoelake * self.elakeindeksi
+        elif p.until_outsider > 0.0:
+            p.tis += self.timestep
+            p.empstate = 11 # unchanged
+            p.tyoelake_maksussa = p.tyoelake_maksussa * self.elakeindeksi
         else:
-            until_outsider = self.comp_time_to_outsider(0,age,g,has_spouse,prefnoise=prefnoise) # state 0 is not 11
-            until_student = self.comp_time_to_study(0,age,g)
+            p.until_outsider = self.comp_time_to_outsider(0,age,p.g,has_spouse,prefnoise=p.prefnoise) # state 0 is not 11
+            p.until_student = self.comp_time_to_study(0,age,p.g)
 
             if (action in {0,1}) and self.unemp_limit_reemp:
-                if sattuma[7]>self.unemp_reemp_ft_prob[intage,g] and self.randomness:
-                    if sattuma[7]<self.unemp_reemp_pt_prob[intage,g] and action == 1:
+                if sattuma[7]>self.unemp_reemp_ft_prob[intage,p.g] and self.randomness:
+                    if sattuma[7]<self.unemp_reemp_pt_prob[intage,p.g] and action == 1:
                         action = 4
                     else:
                         action = 2
             elif (action in {4,5}) and self.unemp_limit_reemp:
-                if sattuma[7]>self.unemp_reemp_pt_prob[intage,g] and self.randomness:
+                if sattuma[7]>self.unemp_reemp_pt_prob[intage,p.g] and self.randomness:
                     action = 2
 
             if action in (0,1): #
                 if age < self.min_retirementage - 1.0:
-                    employment_status,pension,tyoelake,paid_wage,time_in_state,tyoura,pinkslip,basis_wage=\
-                        self.move_to_fulltime(raw_wage,pt_action,pension,tyoelake,age,time_in_state,tyoura,pinkslip)
+                    self.move_to_fulltime(p, age)
                 else:
-                        employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,ove_paid,basis_wage,until_student,until_outsider=\
-                            self.move_to_retirement(pension,age,kansanelake,tyoelake,employment_status,
-                                unemp_after_ra,all_acc=True,scale_acc=True,has_spouse=has_spouse,is_spouse=is_spouse,early=True)
+                        self.move_to_retirement(p, age, p.unemp_after_ra, all_acc=True, scale_acc=True, has_spouse=has_spouse, early=True)
             elif action == 3:
                 if children_under3>0:
-                    employment_status,pension,tyoelake,paid_wage,time_in_state,pinkslip,basis_wage = self.move_to_kht(pension,tyoelake,old_paid_wage,age)
+                    self.move_to_kht(p, age)
                 else:
                     if age < self.min_retirementage - 1.0: 
-                        employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,\
-                            used_unemp_benefit,pinkslip,unemp_after_ra,unempwage_basis,\
-                            alkanut_ansiosidonnainen,karenssia_jaljella,ove_paid,basis_wage=\
-                            self.move_to_unemp(pension,old_paid_wage,age,kansanelake,tyoelake,toe,toekesto,pinkslip,tyoura,
-                                used_unemp_benefit,unemp_after_ra,unempwage,unempwage_basis,alkanut_ansiosidonnainen,toe58,ove_paid,has_spouse,is_spouse,humancapital,karenssia_jaljella)
+                        self.move_to_unemp(p, age, has_spouse)
                     else:
-                        employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,ove_paid,basis_wage,until_student,until_outsider=\
-                            self.move_to_retirement(pension,age,kansanelake,tyoelake,employment_status,
-                                unemp_after_ra,all_acc=True,scale_acc=True,has_spouse=has_spouse,is_spouse=is_spouse,early=True)
+                        self.move_to_retirement(p, age, p.unemp_after_ra, all_acc=True, scale_acc=True, has_spouse=has_spouse, early=True)
             elif action == 2: #
                 if age < self.min_retirementage - 1.0: 
-                    pinkslip = True  # ei karenssia
-                    employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,\
-                        used_unemp_benefit,pinkslip,unemp_after_ra,unempwage_basis,\
-                        alkanut_ansiosidonnainen,karenssia_jaljella,ove_paid,basis_wage=\
-                        self.move_to_unemp(pension,old_paid_wage,age,kansanelake,tyoelake,toe,toekesto,pinkslip,tyoura,
-                            used_unemp_benefit,unemp_after_ra,unempwage,unempwage_basis,alkanut_ansiosidonnainen,toe58,ove_paid,has_spouse,is_spouse,humancapital,karenssia_jaljella)
+                    p.pinkslip = True  # ei karenssia
+                    self.move_to_unemp(p, age, has_spouse)
                 else:
-                    employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,ove_paid,basis_wage,until_student,until_outsider=\
-                        self.move_to_retirement(pension,age,kansanelake,tyoelake,employment_status,
-                            unemp_after_ra,all_acc=True,scale_acc=True,has_spouse=has_spouse,is_spouse=is_spouse,early=True)
+                    self.move_to_retirement(p, age, p.unemp_after_ra, all_acc=True, scale_acc=True, has_spouse=has_spouse, early=True)
             elif action in (4,5): #
                 if age < self.min_retirementage - 1.0:
-                    employment_status,pension,tyoelake,paid_wage,time_in_state,tyoura,pinkslip,basis_wage=\
-                        self.move_to_parttime(raw_wage,pt_action,pension,tyoelake,age,tyoura,time_in_state)
+                    self.move_to_parttime(p, age)
                 else:
-                    employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,ove_paid,basis_wage,until_student,until_outsider=\
-                        self.move_to_retirement(pension,age,kansanelake,tyoelake,employment_status,
-                            unemp_after_ra,all_acc=True,scale_acc=True,has_spouse=has_spouse,is_spouse=is_spouse,early=True)
+                    self.move_to_retirement(p, age, p.unemp_after_ra, all_acc=True, scale_acc=True, has_spouse=has_spouse, early=True)
             elif action == 11: # tk
                 if age < self.min_retirementage: #self.max_retirementage:
-                    employment_status,pension,kansanelake,tyoelake,paid_wage,time_in_state,ove_paid,basis_wage,until_disab,life_left,pinkslip=\
-                        self.move_to_disab(pension,old_paid_wage,age,unemp_after_ra,kansanelake,tyoelake,ove_paid,has_spouse,children_under18,is_spouse,life_left,pinkslip,from_state=p.empstate)
+                    self.move_to_disab(p, age, has_spouse, children_under18)
                 else:
-                    employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,ove_paid,basis_wage,until_student,until_outsider=\
-                        self.move_to_retirement(pension,age,kansanelake,tyoelake,employment_status,
-                            unemp_after_ra,all_acc=True,scale_acc=True,has_spouse=has_spouse,is_spouse=is_spouse)
+                    self.move_to_retirement(p, age, p.unemp_after_ra, all_acc=True, scale_acc=True, has_spouse=has_spouse)
             else:
                 print('error 19: ',action)
 
-        # kirjoitetaan tila takaisin henkilölle
-        p.empstate,p.kansanelake,p.tyoelake_maksussa,p.pension,p.tis,p.pinkslip,p.unemp_after_ra,\
-        p.tyoura,p.used_unemp_benefit,p.unempwage_basis,p.alkanut_ansiosidonnainen,p.ove_paid,p.karenssia_jaljella,\
-        p.basis_wage,p.until_disab,p.until_student,p.until_outsider,p.life_left,p.humancapital = \
-            employment_status,kansanelake,tyoelake,pension,time_in_state,pinkslip,unemp_after_ra,\
-            tyoura,used_unemp_benefit,unempwage_basis,alkanut_ansiosidonnainen,ove_paid,karenssia_jaljella,\
-            basis_wage,until_disab,until_student,until_outsider,life_left,humancapital
 
     def stay_svpaivaraha(self,p: Person,action: int,age: float,sattuma,intage: int,children_under3: int,children_under18: int,has_spouse: bool) -> None:
         '''
@@ -3621,17 +3350,10 @@ class UnemploymentEnv_v12(gym.Env):
         eikä työttömäksi jäämisestä seuraa karenssia, koska työsuhdetta ei ole.
         Oma-aloitteinen työttömäksi jääminen tilasta 14 on työstä eroamista (karenssi, jos ei irtisanottu).
         '''
-        # henkilön tila paikallisiksi muuttujiksi
-        raw_wage,paid_wage,pt_action,employment_status,kansanelake = p.wage,p.paid_wage,p.pt_action,p.empstate,p.kansanelake
-        tyoelake,pension,time_in_state,toe,toekesto = p.tyoelake_maksussa,p.pension,p.tis,p.toe,p.toekesto
-        tyoura,used_unemp_benefit,pinkslip,unemp_after_ra,old_paid_wage = p.tyoura,p.used_unemp_benefit,p.pinkslip,p.unemp_after_ra,p.old_paid_wage
-        unempwage,unempwage_basis,g,alkanut_ansiosidonnainen,toe58 = p.unempwage,p.unempwage_basis,p.g,p.alkanut_ansiosidonnainen,p.toe58
-        ove_paid,basis_wage,is_spouse,until_disab,until_student = p.ove_paid,p.basis_wage,p.is_spouse,p.until_disab,p.until_student
-        until_outsider,life_left,humancapital,karenssia_jaljella,prefnoise = p.until_outsider,p.life_left,p.humancapital,p.karenssia_jaljella,p.prefnoise
         #  karenssia_jaljella=0
 
-        if time_in_state<0.3:
-           if sattuma[8]<self.svpaivaraha_short3m[intage,g]: #0.5:
+        if p.tis<0.3:
+           if sattuma[8]<self.svpaivaraha_short3m[intage,p.g]: #0.5:
                exit=True
            else:
                exit=False
@@ -3639,240 +3361,110 @@ class UnemploymentEnv_v12(gym.Env):
            exit=False
 
         if age >= self.max_svbenefitage and age >= self.min_retirementage:
-                employment_status,pension,kansanelake,tyoelake,paid_wage,time_in_state,ove_paid,basis_wage,until_disab,life_left,pinkslip=\
-                    self.move_to_disab_state(pension,old_paid_wage,age,unemp_after_ra,kansanelake,tyoelake,ove_paid,has_spouse,children_under18,is_spouse,life_left)
-        elif time_in_state<1.0 and not exit:
+                self.move_to_disab_state(p, age, has_spouse, children_under18)
+        elif p.tis<1.0 and not exit:
             if age >= self.max_svbenefitage and action==1:
-                employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,ove_paid,basis_wage,until_student,until_outsider=\
-                    self.move_to_retirement(pension,age,kansanelake,tyoelake,employment_status,
-                        unemp_after_ra,all_acc=True,scale_acc=True,has_spouse=has_spouse,is_spouse=is_spouse)
+                self.move_to_retirement(p, age, p.unemp_after_ra, all_acc=True, scale_acc=True, has_spouse=has_spouse)
             else:
-                time_in_state += self.timestep # employment_status (14 tai 17) ennallaan
-                tyoelake = tyoelake * self.elakeindeksi
+                p.tis += self.timestep # employment_status (14 tai 17) ennallaan
+                p.tyoelake_maksussa = p.tyoelake_maksussa * self.elakeindeksi
         else:
-            if (not exit and sattuma[5]<self.svpaivaraha_disabilityrate[intage,g]) or action == 11:
-                employment_status,pension,kansanelake,tyoelake,paid_wage,time_in_state,ove_paid,basis_wage,until_disab,life_left,pinkslip=\
-                    self.move_to_disab_state(pension,old_paid_wage,age,unemp_after_ra,kansanelake,tyoelake,ove_paid,has_spouse,children_under18,is_spouse,life_left)
+            if (not exit and sattuma[5]<self.svpaivaraha_disabilityrate[intage,p.g]) or action == 11:
+                self.move_to_disab_state(p, age, has_spouse, children_under18)
             else:
-                until_outsider = self.comp_time_to_outsider(14,age,g,has_spouse,prefnoise=prefnoise) # state 0 is not 11
-                until_student = self.comp_time_to_study(0,age,g)
+                p.until_outsider = self.comp_time_to_outsider(14,age,p.g,has_spouse,prefnoise=p.prefnoise) # state 0 is not 11
+                p.until_student = self.comp_time_to_study(0,age,p.g)
 
-                tyosuhde = employment_status == 14 # 14: oma työpaikka, johon palata; 17: ei työsuhdetta
+                tyosuhde = p.empstate == 14 # 14: oma työpaikka, johon palata; 17: ei työsuhdetta
                 pakotettu = False # työhön paluu tai työllistyminen ei onnistunut -> työttömäksi ilman karenssia
                 if self.unemp_limit_reemp and self.randomness and action in {0,1}:
                     if tyosuhde:
                         paluu = self.sv_tyohon_paluu_lyhyt if exit else self.sv_tyohon_paluu_pitka
                         if sattuma[7] >= paluu:
-                            action,pakotettu,pinkslip = 2,True,True # työsuhde päättyi sairauden aikana
+                            action,pakotettu,p.pinkslip = 2,True,True # työsuhde päättyi sairauden aikana
                     elif action == 0:
-                        if not self.under_unemp_ft_reemp_rate(intage,g,tyoura,sattuma[7]):
-                            if self.under_unemp_pt_reemp_rate(intage,g,tyoura,sattuma[7]):
+                        if not self.under_unemp_ft_reemp_rate(intage,p.g,p.tyoura,sattuma[7]):
+                            if self.under_unemp_pt_reemp_rate(intage,p.g,p.tyoura,sattuma[7]):
                                 action = 1
                             else:
                                 action,pakotettu = 2,True
-                    elif not self.under_unemp_pt_reemp_rate(intage,g,tyoura,sattuma[7]):
+                    elif not self.under_unemp_pt_reemp_rate(intage,p.g,p.tyoura,sattuma[7]):
                         action,pakotettu = 2,True
 
                 if action == 0: #
-                    employment_status,pension,tyoelake,paid_wage,time_in_state,tyoura,pinkslip,basis_wage=\
-                        self.move_to_fulltime(raw_wage,pt_action,pension,tyoelake,age,time_in_state,tyoura,pinkslip)
+                    self.move_to_fulltime(p, age)
                 elif action == 3:
                     if age >= self.min_retirementage:
-                        employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,ove_paid,basis_wage,until_student,until_outsider=\
-                            self.move_to_retirement(pension,age,kansanelake,tyoelake,employment_status,
-                                unemp_after_ra,all_acc=True,scale_acc=True,has_spouse=has_spouse,is_spouse=is_spouse)
+                        self.move_to_retirement(p, age, p.unemp_after_ra, all_acc=True, scale_acc=True, has_spouse=has_spouse)
                     elif children_under3>0:
-                        employment_status,pension,tyoelake,paid_wage,time_in_state,pinkslip,basis_wage=\
-                         self.move_to_kht(pension,tyoelake,old_paid_wage,age)
+                        self.move_to_kht(p, age)
                     else:
                         #pinkslip = True  # ei karenssia
-                        employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,\
-                            used_unemp_benefit,pinkslip,unemp_after_ra,unempwage_basis,\
-                            alkanut_ansiosidonnainen,karenssia_jaljella,ove_paid,basis_wage=\
-                            self.move_to_unemp(pension,old_paid_wage,age,kansanelake,tyoelake,toe,toekesto,pinkslip,tyoura,
-                                used_unemp_benefit,unemp_after_ra,unempwage,unempwage_basis,alkanut_ansiosidonnainen,toe58,ove_paid,has_spouse,is_spouse,humancapital,karenssia_jaljella,tulee_tyosta=tyosuhde)
+                        self.move_to_unemp(p, age, has_spouse, tulee_tyosta=tyosuhde)
                 elif action == 2: #
                     #pinkslip = True  # ei karenssia
-                    employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,\
-                        used_unemp_benefit,pinkslip,unemp_after_ra,unempwage_basis,\
-                        alkanut_ansiosidonnainen,karenssia_jaljella,ove_paid,basis_wage=\
-                        self.move_to_unemp(pension,old_paid_wage,age,kansanelake,tyoelake,toe,toekesto,pinkslip,tyoura,
-                            used_unemp_benefit,unemp_after_ra,unempwage,unempwage_basis,alkanut_ansiosidonnainen,toe58,ove_paid,has_spouse,is_spouse,humancapital,karenssia_jaljella,tulee_tyosta=tyosuhde)
+                    self.move_to_unemp(p, age, has_spouse, tulee_tyosta=tyosuhde)
                 elif action == 4:
                     if age >= self.min_retirementage:
-                        employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,ove_paid,basis_wage,until_student,until_outsider=\
-                            self.move_to_retirement(pension,age,kansanelake,tyoelake,employment_status,
-                                unemp_after_ra,all_acc=True,scale_acc=True,has_spouse=has_spouse,is_spouse=is_spouse)
+                        self.move_to_retirement(p, age, p.unemp_after_ra, all_acc=True, scale_acc=True, has_spouse=has_spouse)
                     else:
                         #pinkslip = True # ei karenssia
-                        employment_status,kansanelake,tyoelake,pension,paid_wage,time_in_state,\
-                            used_unemp_benefit,pinkslip,unemp_after_ra,unempwage_basis,\
-                            alkanut_ansiosidonnainen,karenssia_jaljella,ove_paid,basis_wage=\
-                            self.move_to_unemp(pension,old_paid_wage,age,kansanelake,tyoelake,toe,toekesto,pinkslip,tyoura,
-                                used_unemp_benefit,unemp_after_ra,unempwage,unempwage_basis,alkanut_ansiosidonnainen,toe58,ove_paid,has_spouse,is_spouse,humancapital,karenssia_jaljella,tulee_tyosta=tyosuhde)
+                        self.move_to_unemp(p, age, has_spouse, tulee_tyosta=tyosuhde)
                 elif action == 1: #
-                    employment_status,pension,tyoelake,paid_wage,time_in_state,tyoura,pinkslip,basis_wage=\
-                        self.move_to_parttime(raw_wage,pt_action,pension,tyoelake,age,tyoura,time_in_state)
+                    self.move_to_parttime(p, age)
                 else:
                     print('error 19: ',action)
-                if employment_status in {0,4,13} and (pakotettu or not tyosuhde):
-                    karenssia_jaljella = 0 # ei eroa työstä
-                until_disab = self.comp_until_disab(g,age,employment_status)
+                if p.empstate in {0,4,13} and (pakotettu or not tyosuhde):
+                    p.karenssia_jaljella = 0 # ei eroa työstä
+                p.until_disab = self.comp_until_disab(p.g,age,p.empstate)
 
-        # kirjoitetaan tila takaisin henkilölle
-        p.empstate,p.kansanelake,p.tyoelake_maksussa,p.pension,p.tis,p.pinkslip,p.unemp_after_ra,\
-        p.tyoura,p.used_unemp_benefit,p.unempwage_basis,p.alkanut_ansiosidonnainen,p.ove_paid,p.karenssia_jaljella,\
-        p.basis_wage,p.until_disab,p.until_student,p.until_outsider,p.life_left,p.humancapital = \
-            employment_status,kansanelake,tyoelake,pension,time_in_state,pinkslip,unemp_after_ra,\
-            tyoura,used_unemp_benefit,unempwage_basis,alkanut_ansiosidonnainen,ove_paid,karenssia_jaljella,\
-            basis_wage,until_disab,until_student,until_outsider,life_left,humancapital
 
-    def get_benefits(self,empstate: int,pt_state: int,wage: float,kansanelake: float,tyoelake: float,main_time_in_state: float,pinkslip: bool,unempwage: float,
-                        unempwage_basis: float,main_karenssia_jaljella: float,age: float,children_under3: int,children_under7: int,children_under18: int,ove_paid: bool,used_unemp_benefit: float,
-                        puoliso: int,spouse_empstate: int,spouse_pt_state: int,spouse_wage: float,spouse_kansanelake: float,puoliso_tyoelake: float,
-                        puoliso_pinkslip: bool,puoliso_karenssia_jaljella: float,spouse_time_in_state: float,
-                        puoliso_unempwage: float,puoliso_unempwage_basis: float,puoliso_used_unemp_benefit: float,
-                        main_basis_wage: float,spouse_basis_wage: float,
-                        g: int,p_g: int,potential_wage: float=0,potential_spouse_wage: float=0,kassanjasen: bool=False):
+    # tilat, joissa etuuslaskentaan menee maksettu palkka (muissa 0)
+    BENEFIT_WAGE_STATES = frozenset({1,5,6,8,9,10,14,16})
+    # tilat, joissa potentiaalinen palkka on maksettu palkka
+    BENEFIT_POTWAGE_STATES = frozenset({1,8,9,10})
+
+    def benefit_inputs(self,p: Person,potential_wage: float=0) -> Tuple[float,float,float]:
         '''
-        This could be handled better
+        Etuuslaskennan henkilökohtaiset syötteet tilan mukaan: (palkka, etuuden perustepalkka, potentiaalinen palkka).
+
+        Palkka on maksettu palkka työssä, vanhempainvapailla ja sairauspäivärahalla työsuhteesta (14),
+        muuten 0. Peruste on ansiopäivärahan perustepalkka työttömyysturvalla (0, 4, 13) ja päivärahan
+        perustepalkka vanhempainvapailla ja sairauspäivärahalla (5, 6, 14, 16, 17), muuten 0.
         '''
-        #tis=0
-        pot_wage=potential_wage
-        benefitbasis = 0.0
-        if empstate==0:
-            wage=0
-            benefitbasis=unempwage_basis
-        elif empstate==1:
-            #wage=wage
-            pot_wage=wage
-            benefitbasis=0
-        elif empstate==2:
-            wage=0
-            benefitbasis=0
-        elif empstate==3:
-            wage=0
-            benefitbasis=0
-        elif empstate==4:
-            wage=0
-            benefitbasis=unempwage_basis
-        elif empstate in {5,16}:
-            #wage=wage
-            benefitbasis=main_basis_wage
-        elif empstate==6:
-            #wage=wage
-            benefitbasis=main_basis_wage
-        elif empstate==7:
-            wage=0
-            benefitbasis=0
-        elif empstate==8:
-            wage=wage #parttimewage
-            pot_wage=wage
-            benefitbasis=0
-        elif empstate==9:
-            #wage=wage
-            pot_wage=wage
-            benefitbasis=0
-        elif empstate==10:
-            #wage=wage #parttimewage
-            pot_wage=wage
-            benefitbasis=0
-        elif empstate==11:
-            wage=0
-            benefitbasis=0
-        elif empstate==12:
-            wage=0
-            benefitbasis=0
-        elif empstate==13:
-            wage=0
-            benefitbasis=unempwage_basis
-        elif empstate==14:
-            #wage=wage
-            benefitbasis=main_basis_wage
-        elif empstate==17:
-            wage=0
-            benefitbasis=main_basis_wage
-        elif empstate==15:
-            wage=0
-            benefitbasis=0
+        e = p.empstate
+        if not 0 <= e < self.n_empl:
+            print('unknown state',e)
+        wage = p.paid_wage if e in self.BENEFIT_WAGE_STATES else 0
+        pot_wage = p.paid_wage if e in self.BENEFIT_POTWAGE_STATES else potential_wage
+        if e in {0,4,13}:
+            benefitbasis = p.unempwage_basis
+        elif e in {5,6,14,16,17}:
+            benefitbasis = p.basis_wage
         else:
-            print('unknown state',empstate)
+            benefitbasis = 0.0
+        return wage,benefitbasis,pot_wage
 
-        #spouse_time_in_state=0
-        puoliso_palkka = 0.0
-        spouse_benefitbasis = 0.0
-        pot_spouse_wage=potential_spouse_wage
-        if spouse_empstate==0:
-            puoliso_palkka=0
-            spouse_benefitbasis=puoliso_unempwage_basis
-        elif spouse_empstate==1:
-            puoliso_palkka=spouse_wage
-            pot_spouse_wage=spouse_wage
-            spouse_benefitbasis=0
-        elif spouse_empstate==2:
-            puoliso_palkka=0
-            spouse_benefitbasis=0
-        elif spouse_empstate==3:
-            puoliso_palkka=0
-            spouse_benefitbasis=0
-        elif spouse_empstate==4:
-            puoliso_palkka=0
-            spouse_benefitbasis=puoliso_unempwage_basis
-        elif spouse_empstate in {5,16}:
-            puoliso_palkka=spouse_wage
-            spouse_benefitbasis=spouse_basis_wage
-        elif spouse_empstate==6:
-            puoliso_palkka=spouse_wage
-            spouse_benefitbasis=spouse_basis_wage
-        elif spouse_empstate==7:
-            puoliso_palkka=0
-            spouse_benefitbasis=0
-        elif spouse_empstate==8:
-            puoliso_palkka=spouse_wage
-            pot_spouse_wage=spouse_wage
-            spouse_benefitbasis=0
-        elif spouse_empstate==9:
-            puoliso_palkka=spouse_wage
-            pot_spouse_wage=spouse_wage
-            spouse_benefitbasis=0
-        elif spouse_empstate==10:
-            puoliso_palkka=spouse_wage
-            pot_spouse_wage=spouse_wage
-            spouse_benefitbasis=0
-            puoliso_old_wage=0
-        elif spouse_empstate==11:
-            puoliso_palkka=0
-            spouse_benefitbasis=0
-        elif spouse_empstate==12:
-            puoliso_palkka=0
-            spouse_benefitbasis=0
-        elif spouse_empstate==13:
-            puoliso_palkka=0
-            spouse_benefitbasis=puoliso_unempwage_basis
-        elif spouse_empstate==14:
-            puoliso_palkka=spouse_wage
-            spouse_benefitbasis=spouse_basis_wage
-        elif spouse_empstate==17:
-            puoliso_palkka=0
-            spouse_benefitbasis=spouse_basis_wage
-        elif spouse_empstate==15:
-            puoliso_palkka=0
-            spouse_benefitbasis=0
-        else:
-            print('unknown state',spouse_empstate)
+    def get_benefits(self,m: Person,s: Person,age: float,children_under3: int,children_under7: int,children_under18: int,
+                     puoliso: int,potential_wage: float=0,potential_spouse_wage: float=0,kassanjasen: bool=False):
+        '''
+        Kotitalouden nettotulot ja etuudet: päähenkilö m ja puoliso s. Henkilökohtaiset syötteet
+        benefit_inputs-funktiosta, laskenta comp_benefits-funktiossa.
 
-        paid_pension=kansanelake+tyoelake
-        puoliso_paid_pension=spouse_kansanelake+puoliso_tyoelake
+        Palauttaa (netto, benq, netto_omat, netto_puoliso).
+        '''
+        wage,benefitbasis,pot_wage = self.benefit_inputs(m,potential_wage)
+        puoliso_palkka,spouse_benefitbasis,pot_spouse_wage = self.benefit_inputs(s,potential_spouse_wage)
 
-        netto,benq,netto_omat,netto_puoliso = self.comp_benefits(wage,benefitbasis,kansanelake,tyoelake,empstate,pt_state,main_time_in_state,
+        netto,benq,netto_omat,netto_puoliso = self.comp_benefits(wage,benefitbasis,m.kansanelake,m.tyoelake_maksussa,m.empstate,m.pt_action,m.tis,
                                 children_under3,children_under7,children_under18,age,
-                                puoliso,spouse_empstate,spouse_pt_state,puoliso_palkka,spouse_kansanelake,puoliso_tyoelake,spouse_benefitbasis,
-                                spouse_time_in_state,used_unemp_benefit,puoliso_used_unemp_benefit,
-                                g,p_g,potential_wage=pot_wage,potential_spouse_wage=pot_spouse_wage,
-                                irtisanottu=pinkslip,karenssia_jaljella=main_karenssia_jaljella,
-                                puoliso_irtisanottu=puoliso_pinkslip,puoliso_karenssia_jaljella=puoliso_karenssia_jaljella,
-                                unempwage_basis=unempwage_basis,puoliso_unempwage_basis=puoliso_unempwage_basis,
-                                kassanjasen=kassanjasen,unempwage=unempwage,puoliso_unempwage=puoliso_unempwage)
+                                puoliso,s.empstate,s.pt_action,puoliso_palkka,s.kansanelake,s.tyoelake_maksussa,spouse_benefitbasis,
+                                s.tis,m.used_unemp_benefit,s.used_unemp_benefit,
+                                m.g,s.g,potential_wage=pot_wage,potential_spouse_wage=pot_spouse_wage,
+                                irtisanottu=m.pinkslip,karenssia_jaljella=m.karenssia_jaljella,
+                                puoliso_irtisanottu=s.pinkslip,puoliso_karenssia_jaljella=s.karenssia_jaljella,
+                                unempwage_basis=m.unempwage_basis,puoliso_unempwage_basis=s.unempwage_basis,
+                                kassanjasen=kassanjasen,unempwage=m.unempwage,puoliso_unempwage=s.unempwage)
 
         return netto,benq,netto_omat,netto_puoliso
 
@@ -3965,6 +3557,9 @@ class UnemploymentEnv_v12(gym.Env):
         
         return pension
 
+###################
+##### Wages
+
     def update_wage_reduction_baseline(self,state: int,wage_reduction: float,pinkslip: bool,time_in_state: float,
             g: int,age: float,initial_reduction: bool=False, student_increase: bool=False):
         '''
@@ -4042,6 +3637,9 @@ class UnemploymentEnv_v12(gym.Env):
         return min(0.99,max(min_reduction,wr-change))
 
     def get_min_wagereduction(self,g: int):
+        '''
+        Palkka-alennuksen alaraja (negatiivinen = palkkakorotus) sukupuolen mukaan; kalibrointiparametri.
+        '''
         if g < 3:
             min_reduction=-0.01 # This is used to calibrate the modeled wages to match the observed wages
         else: # naisilla suurempi
@@ -4103,31 +3701,11 @@ class UnemploymentEnv_v12(gym.Env):
 
         return wage_reduction
 
-    # def update_family(self,puoliso: int,age: float,employment_status: int,spouse_empstate: int,sattuma) -> int:
-    #     '''
-    #     Päivitä puolison/potentiaalisen puolison tila & palkka
-    #     Päivitä avioliitto/avoliitto
-    #     '''
-    #     # update marital status
-    #     intage=int(np.floor(age))
-    #     if puoliso>0:
-    #         if self.divorce_rate[intage]>sattuma[6]:
-    #             puoliso=0
-    #         else:
-    #             puoliso=1
-    #     else:
-    #         if self.marriage_rate[intage]>sattuma[6]:
-    #             puoliso=1
-    #         else:
-    #             puoliso=0
-
-    #     if employment_status==15 or spouse_empstate==15:
-    #         puoliso=0
-
-        return puoliso
-
     def move_to_mort(self,age: float,children_under3: int,children_under7: int,children_under18: int,g: int,spouse_g: int,puoliso: bool,main_prefnoise: float,spouse_prefnoise: float):
         #time_in_state += self.timestep
+        '''
+        Molemmat puolisot kuolleet: nollaa tilan, asettaa tilat 15 ja palauttaa step-tuloksen (päättää episodin, jos mortstop).
+        '''
         if not self.include_mort:
             print('mort not included but emp state 15')
 
@@ -4215,11 +3793,9 @@ class UnemploymentEnv_v12(gym.Env):
         if self.plotdebug:
             self.render()
 
-        netto,benq,netto_omat,netto_puoliso = self.get_benefits(15,0,0,0,0,0,False,0,
-                        0,0,0,children_under3,children_under7,children_under18,False,0,
-                        0,15,0,0,0,0,
-                        False,0,0,0,0,0,
-                        0,0,0,3,potential_wage=0,potential_spouse_wage=0)
+        kuollut_m,kuollut_s = Person(empstate=15,g=0),Person(is_spouse=True,empstate=15,g=3)
+        netto,benq,netto_omat,netto_puoliso = self.get_benefits(kuollut_m,kuollut_s,0,children_under3,children_under7,children_under18,0,
+                        potential_wage=0,potential_spouse_wage=0)
 
         benq['omat_eq'] = 0
         benq['puoliso_eq'] = 0
@@ -4240,6 +3816,9 @@ class UnemploymentEnv_v12(gym.Env):
         return benq
 
     def get_paid_wage(self,raw_wage: float,empstate: int,pt_act: int,old_wage: float=0,time_in_state: float=0):
+        '''
+        Maksettu palkka, osa-aikakerroin ja potentiaalinen palkka työmarkkinatilan ja tuntivalinnan mukaan.
+        '''
         if empstate in {14,5,6} and time_in_state<0.25:
             paid_wage = old_wage
             main_pt_factor = 0 #self.parttime_actions[empstate,pt_act]
@@ -4260,6 +3839,9 @@ class UnemploymentEnv_v12(gym.Env):
         return paid_wage,main_pt_factor,pot_main_wage
 
     def check_empwages(self,main_empstate: int,main_wage: float,spouse_empstate: int,spouse_wage: float):
+        '''
+        Virhetarkistus: tulostaa tilan, jos elävän ja työkykyisen henkilön palkka on lähes nolla.
+        '''
         if main_empstate not in set([3,15]) and main_wage<1.0:
             print(f'main: emp {main_empstate} w {main_wage}')
             self.render()
@@ -4341,13 +3923,11 @@ class UnemploymentEnv_v12(gym.Env):
                 if s.empstate not in {3,15}: # äiti ei ole tiloissa 3 tai 15
                     until_birth = self.comp_until_birth(s.g,age,children_under18,initial=False)
                     self.infostate.add_child(age)
-                    s.empstate,s.pension,s.tyoelake_maksussa,s.paid_wage,s.tis,s.pinkslip,s.basis_wage=\
-                        self.move_to_motherleave(s.pension,s.tyoelake_maksussa,age,True,s.old_paid_wage,s.empstate)
+                    self.move_to_motherleave(s, age)
                     s.wage_reduction = self.update_wage_reduction(s.empstate,s.wage_reduction,s.pinkslip,s.tis,s.g,age)
                     s.moved = True
                     if sattuma[4]<0.90 and m.empstate not in set([3,15]):
-                        m.empstate,m.pension,m.tyoelake_maksussa,m.paid_wage,m.tis,m.pinkslip,m.basis_wage=\
-                            self.move_to_fatherleave(m.pension,m.tyoelake_maksussa,age,False,m.old_paid_wage)
+                        self.move_to_fatherleave(m, age)
                         m.wage_reduction = self.update_wage_reduction(m.empstate,m.wage_reduction,m.pinkslip,m.tis,m.g,age)
                         m.moved = True
             # siirtymät
@@ -4358,19 +3938,16 @@ class UnemploymentEnv_v12(gym.Env):
                         s.tyoelake_maksussa = self.comp_familypension(puoliso,m.empstate,s.empstate,
                             m.tyoelake_maksussa,m.pension,age,s.tyoelake_maksussa,
                             s.pension,children_under18,False)
-                    m.empstate,m.pension,m.wage,m.tis,puoliso,m.tyoelake_maksussa,m.kansanelake,m.basis_wage,m.humancapital=\
-                        self.move_to_deceiced()
+                    puoliso = self.move_to_deceiced(m)
                     m.moved = True
                 elif m.until_disab <= 0 and m.empstate not in {3,14,15,17}:
                     emp_action=11 # disability
                 elif m.until_student <= 0.0 and m.empstate in {0,1,4,10,13} and age<self.min_retirementage and not m.moved: # opiskelu sisään, not in set([2,3,5,6,7,8,9,11,12,15]):
-                    m.empstate,m.paid_wage,m.pension,m.tyoelake_maksussa,m.tis,m.pinkslip,m.basis_wage,m.until_student,m.karenssia_jaljella,m.pt_factor=\
-                        self.move_to_student(m.wage,m.pt_action,m.pension,m.tyoelake_maksussa,age,m.tis,m.tyoura,m.pinkslip,m.g,m.karenssia_jaljella)
+                    self.move_to_student(m, age)
                     m.wage_reduction = self.update_wage_reduction(m.empstate,m.wage_reduction,m.pinkslip,m.tis,m.g,age)
                     m.moved = True
                 elif m.until_outsider <= 0.0 and m.empstate in {0,1,4,10,12,13} and age<self.max_retirementage and not m.moved: # not in set([2,3,5,6,7,8,9,11,15]), outsider sisään
-                    m.empstate,m.pension,m.tyoelake_maksussa,m.paid_wage,m.tis,m.pinkslip,m.basis_wage,m.until_outsider,m.karenssia_jaljella=\
-                        self.move_to_outsider(m.pension,m.tyoelake_maksussa,age,m.g,puoliso,moved=m.moved)
+                    self.move_to_outsider(m, age, puoliso)
                     m.wage_reduction = self.update_wage_reduction(m.empstate,m.wage_reduction,m.pinkslip,m.tis,m.g,age)
                     m.moved = True
 
@@ -4381,19 +3958,16 @@ class UnemploymentEnv_v12(gym.Env):
                         m.tyoelake_maksussa = self.comp_familypension(puoliso,s.empstate,m.empstate,
                             s.tyoelake_maksussa,s.pension,age,m.tyoelake_maksussa,
                             m.pension,children_under18,True)
-                    s.empstate,s.pension,s.wage,s.tis,puoliso,s.tyoelake_maksussa,s.kansanelake,s.basis_wage,s.humancapital=\
-                        self.move_to_deceiced()
+                    puoliso = self.move_to_deceiced(s)
                     s.moved = True
                 elif s.until_disab <= 0 and s.empstate not in {3,14,15,17}:
                     spou_action=11 # disability
                 elif s.until_student <= 0.0 and s.empstate in {0,1,4,10,13} and age<self.min_retirementage and not s.moved: # opiskelu sisään, not in set([2,3,5,6,7,8,9,11,12,15]):
-                    s.empstate,s.paid_wage,s.pension,s.tyoelake_maksussa,s.tis,s.pinkslip,s.basis_wage,s.until_student,s.karenssia_jaljella,s.pt_factor=\
-                        self.move_to_student(s.wage,s.pt_action,s.pension,s.tyoelake_maksussa,age,s.tis,s.tyoura,s.pinkslip,s.g,s.karenssia_jaljella)
+                    self.move_to_student(s, age)
                     s.wage_reduction = self.update_wage_reduction(s.empstate,s.wage_reduction,s.pinkslip,s.tis,s.g,age)
                     s.moved = True
                 elif s.until_outsider <= 0.0 and s.empstate in {0,1,4,10,12,13} and age<self.max_retirementage and not s.moved: # outsider sisään, not in set([2,3,5,6,7,8,9,11,12,15]):
-                    s.empstate,s.pension,s.tyoelake_maksussa,s.paid_wage,s.tis,s.pinkslip,s.basis_wage,s.until_outsider,s.karenssia_jaljella=\
-                        self.move_to_outsider(s.pension,s.tyoelake_maksussa,age,s.g,puoliso,moved=s.moved)
+                    self.move_to_outsider(s, age, puoliso)
                     s.wage_reduction = self.update_wage_reduction(s.empstate,s.wage_reduction,s.pinkslip,s.tis,s.g,age)
                     s.moved = True
         else:
@@ -4407,9 +3981,7 @@ class UnemploymentEnv_v12(gym.Env):
         #karenssia_jaljella,s.karenssia_jaljella=0,0 # karenssi max 3m
         if age >= self.max_retirementage and m.empstate not in set([2,3,15]):
             if sattuma[2]<0.8:
-                m.empstate,m.kansanelake,m.tyoelake_maksussa,m.pension,m.paid_wage,m.tis,m.ove_paid,m.basis_wage,m.until_student,m.until_outsider\
-                    = self.move_to_retirement(m.pension,age,m.kansanelake,m.tyoelake_maksussa,
-                        m.empstate,m.unemp_after_ra,all_acc=True,scale_acc=True,has_spouse=bool(puoliso),is_spouse=False)
+                self.move_to_retirement(m, age, m.unemp_after_ra, all_acc=True, scale_acc=True, has_spouse=bool(puoliso))
                 m.pinkslip = False
                 m.wage_reduction = self.update_wage_reduction(m.empstate,m.wage_reduction,m.pinkslip,m.tis,m.g,age)
                 m.karenssia_jaljella=0
@@ -4417,9 +3989,7 @@ class UnemploymentEnv_v12(gym.Env):
 
         if age >= self.max_retirementage and s.empstate not in set([2,3,15]):
             if sattuma2[2]<0.8:
-                s.empstate,s.kansanelake,s.tyoelake_maksussa,s.pension,s.paid_wage,s.tis,s.ove_paid,s.basis_wage,s.until_student,s.until_outsider\
-                    = self.move_to_retirement(s.pension,age,s.kansanelake,s.tyoelake_maksussa,s.empstate,\
-                        s.unemp_after_ra,all_acc=True,scale_acc=True,has_spouse=bool(puoliso),is_spouse=True)
+                self.move_to_retirement(s, age, s.unemp_after_ra, all_acc=True, scale_acc=True, has_spouse=bool(puoliso))
                 s.pinkslip = False
                 s.wage_reduction = self.update_wage_reduction(s.empstate,s.wage_reduction,s.pinkslip,s.tis,s.g,age)
                 s.karenssia_jaljella=0
@@ -4448,19 +4018,11 @@ class UnemploymentEnv_v12(gym.Env):
         m.paid_wage,m.pt_factor,pot_main_wage = self.get_paid_wage(m.wage,m.empstate,m.pt_action,m.old_paid_wage,m.tis-0.25)
         s.paid_wage,s.pt_factor,pot_spou_wage = self.get_paid_wage(s.wage,s.empstate,s.pt_action,s.old_paid_wage,s.tis-0.25)
 
-        #print(f'm.old_wage {m.old_wage} m.old_paid_wage {m.old_paid_wage} main paid wage {m.paid_wage} ')
-        #print(f's.old_wage {s.old_wage} s.old_paid_wage {s.old_paid_wage} spou paid wage {s.paid_wage} ')
-
         m.pension = self.update_pension_accrual(m.pension,age,m.paid_wage,m.old_paid_wage,m.empstate,m.unempwage_basis,m.ove_paid,m.basis_wage)
         s.pension = self.update_pension_accrual(s.pension,age,s.paid_wage,s.old_paid_wage,s.empstate,s.unempwage_basis,s.ove_paid,s.basis_wage)
 
-        netto,benq,netto_main,netto_spou = self.get_benefits(m.empstate,m.pt_action,m.paid_wage,m.kansanelake,m.tyoelake_maksussa,
-                    m.tis,m.pinkslip,m.unempwage,m.unempwage_basis,m.karenssia_jaljella,age,
-                    children_under3,children_under7,children_under18,m.ove_paid,m.used_unemp_benefit,
-                    puoliso,s.empstate,s.pt_action,s.paid_wage,s.kansanelake,s.tyoelake_maksussa,
-                    s.pinkslip,s.karenssia_jaljella,s.tis,s.unempwage,s.unempwage_basis,
-                    s.used_unemp_benefit,m.basis_wage,s.basis_wage,
-                    m.g,s.g,potential_wage=pot_main_wage,potential_spouse_wage=pot_spou_wage,kassanjasen=jasen)
+        netto,benq,netto_main,netto_spou = self.get_benefits(m,s,age,children_under3,children_under7,children_under18,puoliso,
+                    potential_wage=pot_main_wage,potential_spouse_wage=pot_spou_wage,kassanjasen=jasen)
 
         # after this, we prepare for the next step
         old_age = age # utility computation
@@ -4512,10 +4074,8 @@ class UnemploymentEnv_v12(gym.Env):
             s.tyoelake_maksussa += self.elinaikakerroin*s.pension # ei ihan oikein! lykkäyskorotus puuttuu, optimoijan pitäisi huomata, joten ei vaikutusta?
             s.pension=0.0
 
-            netto,benq,netto_main,netto_spou = self.get_benefits(m.empstate,m.pt_action,m.paid_wage,m.kansanelake,m.tyoelake_maksussa,m.tis,m.pinkslip,
-                m.unempwage,m.unempwage_basis,m.karenssia_jaljella,age,children_under3,children_under7,children_under18,m.ove_paid,m.used_unemp_benefit,
-                puoliso,s.empstate,s.pt_action,s.paid_wage,s.kansanelake,s.tyoelake_maksussa,s.pinkslip,s.karenssia_jaljella,
-                s.tis,s.unempwage,s.unempwage_basis,s.used_unemp_benefit,0,0,m.g,s.g,potential_wage=pot_main_wage,potential_spouse_wage=pot_spou_wage)
+            netto,benq,netto_main,netto_spou = self.get_benefits(m,s,age,children_under3,children_under7,children_under18,puoliso,
+                potential_wage=pot_main_wage,potential_spouse_wage=pot_spou_wage)
 
             if m.empstate in {2,3,8,9}: # retired
                 reward_main,main_equivalent = self.log_utility(netto_main,m.empstate,old_age,g=m.g,pinkslip=m.pinkslip,prefnoise=m.prefnoise,
@@ -4588,14 +4148,9 @@ class UnemploymentEnv_v12(gym.Env):
         self.state = self.states.state_encode_persons(m,s,age,children_under3,children_under7,children_under18,
                                 jasen,puoliso,time_to_marriage,time_to_divorce,until_birth)
 
-        #print(self.states.print_state(self.state,decode=False))
-
         #self.check_cstate()
         if self.plotdebug:
             self.render(done=done,reward=reward,netto=netto,benq=benq,netto_omat=netto_main,netto_puoliso=netto_spou)
-
-        #if terminated or truncated: 
-        #    print(f'age {age:.2f} empstate {m.empstate} truncated {truncated} terminated {terminated}')
 
         rew = np.float32(reward)
 
@@ -4605,6 +4160,10 @@ class UnemploymentEnv_v12(gym.Env):
 
     def update_toes(self,t: float,age: float,tyoura: float,empstate: int,main_paid_wage: float,main_basis_wage: float,unempwage_basis: float,hist: PersonHistory,
                     used_unemp_benefit: float,alkanut_ansiosidonnainen: bool,unempwage_old: float):
+        '''
+        Päivittää henkilön historian ja laskee työssäoloehdon, 500 päivän oikeuden, kassanjäsenyyden,
+        ansiopäivärahan perustepalkan ja jäljellä olevat päivärahapäivät askeleen lopussa.
+        '''
         toe58 = self.infostate.check_toe58(hist,age,tyoura)
         work={1,10}
         retired={2,8,9}
@@ -4643,6 +4202,9 @@ class UnemploymentEnv_v12(gym.Env):
     def update_times(self,age,main_empstate,spouse_empstate,until_birth,main_life_left,spouse_life_left,main_until_disab,spouse_until_disab,
                      main_until_student,spouse_until_student,main_until_outsider,spouse_until_outsider):
 
+        '''
+        Kuluttaa ajastimia yhden askeleen verran (syntymä, kuolema, sairastuminen, opiskelu, työvoiman ulkopuolelle siirtyminen).
+        '''
         if age<=55 and spouse_empstate not in {3,15}:
             until_birth -= self.timestep
 
@@ -4725,8 +4287,6 @@ class UnemploymentEnv_v12(gym.Env):
         benq['eq'] = benq[omat+'eq']+benq[puoliso+'eq']
         #benq['multiplier'] = (benq[omat+'multiplier']+benq[puoliso+'multiplier'])/2
 
-    #  Perussetti, tuottaa korkean elastisuuden
-
     ##################
     ###
     ###     UTILITY
@@ -4746,8 +4306,11 @@ class UnemploymentEnv_v12(gym.Env):
         #self.workfactor_w = 0.91
 
         # 2024 sopiva
+        '''
+        Hyötyfunktion parametrit: työn haitat (kappa) sukupuolittain, palkka-alennusten nopeudet ja tilojen kappa-termit.
+        '''
         self.workfactor_m = 1.55 # 45
-        self.workfactor_w = 1.25 # 23
+        self.workfactor_w = 1.20 # 23
 
         self.max_reduction_sigma = 0.60
 
@@ -4798,7 +4361,7 @@ class UnemploymentEnv_v12(gym.Env):
         self.men_kappa_pinkslip_middle = -0.150
         self.men_kappa_pinkslip_elderly = -0.100
         self.men_kappa_pinkslip_putki = -0.400
-        self.men_kappa_param =  self.workfactor_m * np.array([-0.270, -0.310, -0.380, -0.530, -0.650, -1.000 ]) # np.array([-0.410, -0.450, -0.470, -0.500, -0.590, -1.650 ]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
+        self.men_kappa_param =  self.workfactor_m * np.array([-0.270, -0.320, -0.390, -0.530, -0.650, -1.000 ]) # np.array([-0.410, -0.450, -0.470, -0.500, -0.590, -1.650 ]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
         self.men_kappa_breadwinner = 0.9 * self.men_kappa_param
         self.men_student_kappa_param = np.array([0.0, 0.0, 0.0, -100.0, -100.0, -100.0]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
 
@@ -4824,7 +4387,7 @@ class UnemploymentEnv_v12(gym.Env):
         self.women_kappa_pinkslip_middle = -0.100
         self.women_kappa_pinkslip_elderly = -0.050
         self.women_kappa_pinkslip_putki = -0.100
-        self.women_kappa_param = self.workfactor_w * np.array([-0.270, -0.310, -0.380, -0.530, -0.650, -1.000]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
+        self.women_kappa_param = self.workfactor_w * np.array([-0.270, -0.320, -0.390, -0.530, -0.650, -1.000]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
         self.women_kappa_breadwinner = 0.95 * self.women_kappa_param
         self.women_student_kappa_param = np.array([0.0, 0.0, 0.0, -100.0, -100.0, -100.0]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
 
@@ -4835,9 +4398,15 @@ class UnemploymentEnv_v12(gym.Env):
         self.kappa_svpaivaraha = 0.5
 
     def map_pt_kappa(self,pt_factor,nu,div):
+        '''
+        Työn haitta logaritmisesta vapaa-ajan hyödystä (nu = paino, div = maksimityöaika).
+        '''
         return (1-nu)/nu*math.log(1-pt_factor/div)
 
     def map_pt_kappa_v2(self,pt_factor,g):
+        '''
+        Työn haitta taulukosta työajan (8 h välein) ja sukupuolen mukaan.
+        '''
         n=round(pt_factor*4.0)-1
         #print(n,pt_factor,'v2')
         if g<3:
@@ -4863,6 +4432,9 @@ class UnemploymentEnv_v12(gym.Env):
                 return self.women_kappa_param[n]+prefnoise*pt_factor   
 
     def map_pt_kappa_v3_student(self,pt_factor,g):
+        '''
+        Opiskelijan työnteon haitta työajan ja sukupuolen mukaan.
+        '''
         map_of_reduction=np.array([0/40,8/40,16/40,32/40,40/40,48/40])
         n = (np.abs(map_of_reduction - pt_factor)).argmin()
         if g<3:
@@ -4883,6 +4455,9 @@ class UnemploymentEnv_v12(gym.Env):
             return self.women_kappa_pt*pt_factor**(1.0+1.0/self.women_kappa_fii)
         
     def log_get_downsalaryconst(self,age: float,g: int):
+        '''
+        Ikään liittyvä osaamisen heikkenemisen nopeus (palkka-alennus per askel) iän ja sukupuolen mukaan.
+        '''
         if g < 3:
             if age < 30:
                 return 0
@@ -5115,6 +4690,9 @@ class UnemploymentEnv_v12(gym.Env):
         return u/20,equ # tulot ovat vuositasolla, mutta skaalataan hyäty
 
     def set_parameters(self,**kwargs):
+        '''
+        Lukee ympäristön asetukset avainsanoista (etuusmoduuli, vuosi, työttömyysturvan ja eläkkeiden valinnat).
+        '''
         if 'kwargs' in kwargs:
             kwarg=kwargs['kwargs']
         else:
@@ -5291,6 +4869,9 @@ class UnemploymentEnv_v12(gym.Env):
             self.ben = fin_benefits.Benefits(**kwargs)
 
     def set_utility_params(self,**kwargs):
+        '''
+        Lukee hyötyfunktion parametrit avainsanoista (kappa-termit, ikäkertoimet).
+        '''
         if 'kwargs' in kwargs:
             kwarg=kwargs['kwargs']
         else:
@@ -5338,6 +4919,9 @@ class UnemploymentEnv_v12(gym.Env):
                     self.kappa_pinkslip=value
 
     def map_age(self,age: float,start_zero: bool=False):
+        '''
+        Iän muunto aika-askeleen indeksiksi (min_age = 0, tai start_zero: ikä 0 = 0).
+        '''
         if start_zero:
             return round((age)*self.inv_timestep)
         else:
@@ -5386,6 +4970,9 @@ class UnemploymentEnv_v12(gym.Env):
     #############
 
     def get_initial_empstate(self,employment_state:int,old_wage:float=-1,next_wage:float=-1,pension:float=-1,age:float=-1,puoliso:int=0,toe58:float=0.0,):
+        '''
+        Alkutilan työhistoria ja työttömyysturvan muuttujat tilan ja iän mukaan; palauttaa tilan ja eläkkeen.
+        '''
         if age<20:
             if employment_state==0:
                 tyohist=1.0
@@ -5479,6 +5066,10 @@ class UnemploymentEnv_v12(gym.Env):
         return employment_state,pension
 
     def get_wagereduction(self,employment_state,group,maxred=0.0,pink=False):
+        '''
+        Satunnainen alkuperäinen palkka-alennus alkutilan ja ryhmän mukaan; palauttaa alennuksen,
+        irtisanottu-lipun ja tuntivalinnan.
+        '''
         pink = pink
         wage_reduction = 0.0
         if employment_state==0: # työtön, ER
@@ -5669,6 +5260,9 @@ class UnemploymentEnv_v12(gym.Env):
 
     def init_state(self):
 
+        '''
+        Arpoo episodin alkutilan: parisuhde, molempien henkilöiden lähtötilat ja ajastimet; koodaa tilavektoriksi.
+        '''
         if self.randomness:
             rn = self.np_random.random()
         else:
@@ -5765,6 +5359,9 @@ class UnemploymentEnv_v12(gym.Env):
         keys = self.RENDER_KEYS[spouse]
         prefix = 'puoliso_' if spouse else 'main_'
         def v(name):
+            '''
+            Hakee henkilön muuttujan tulostussanakirjasta (päähenkilön tai puolison avaimella).
+            '''
             return d[keys[name]] if name in keys else d[prefix+name]
 
         emp = v('emp')
@@ -5862,6 +5459,9 @@ class UnemploymentEnv_v12(gym.Env):
     ###############################################
 
     def init_inforate(self):
+        '''
+        Lataa kassaan liittymisen ja kassanjäsenyyden ikäkohtaiset osuudet.
+        '''
         self.kassanjasenyys_joinrate,self.kassanjasenyys_rate = self.rates.get_kassanjasenyys_rate_v11()
 
     def init_infostate(self,lapsia: int=0,lasten_iat=np.zeros(15),lapsia_paivakodissa: int=0,age: int=18,spouse:bool =False):
@@ -5878,15 +5478,27 @@ class UnemploymentEnv_v12(gym.Env):
             randomness=self.randomness,kassanjasenyys_joinrate=getattr(self,'kassanjasenyys_joinrate',None))
 
     def get_kassanjasenyys(self) -> bool:
+        '''
+        Kotitalouden kassanjäsenyys (Infostate_v12).
+        '''
         return self.infostate.get_kassanjasenyys()
 
     def set_kassanjasenyys(self,value: int):
+        '''
+        Asettaa kotitalouden kassanjäsenyyden (Infostate_v12).
+        '''
         self.infostate.set_kassanjasenyys(value)
 
     def comp_toe_wage_nykytila(self,hist: PersonHistory):
+        '''
+        Työssäoloehto ja sen ajan palkka nykysäännöillä (Infostate_v12).
+        '''
         return self.infostate.comp_toe_wage_nykytila(hist)
 
     def comp_toe_wage_porrastus(self,hist: PersonHistory):
+        '''
+        Työssäoloehto ja sen ajan palkka porrastetuilla säännöillä (Infostate_v12).
+        '''
         return self.infostate.comp_toe_wage_porrastus(hist)
 
     def comp_infostats(self,hist: PersonHistory,age: float):
@@ -5900,6 +5512,9 @@ class UnemploymentEnv_v12(gym.Env):
     ###############################################
 
     def test_swap(self,minage: float=18,maxage: float=70,n: int=100):
+        '''
+        Testi: satunnaisilla tiloilla, että puolisoiden vaihto tilavektorissa ja askeleen laskenta ovat yhtäpitäviä.
+        '''
         r = self.randomness
         self.randomness=False
         self.silent=True
@@ -5948,17 +5563,29 @@ class UnemploymentEnv_v12(gym.Env):
     #########################
 
     def get_minimal(self):
+        '''
+        Onko kyseessä minimaalinen malli (v12: ei).
+        '''
         return False
 
     def get_timestep(self):
+        '''
+        Aika-askeleen pituus vuosina.
+        '''
         return self.timestep
 
     def get_statenames(self):
+        '''
+        Työmarkkinatilojen nimet indeksin mukaan (0-17).
+        '''
         return ['Unemployed, earnings-related','Employed','Retired','Disabled','Unemployed, pipe','Motherleave','Fatherleave','Home care support','Retired, part-time work',
                 'Retired, full-time work','Part-time word','Outsider','Student','Uneemployed, basic','Sickleave','Deceiced',
                 'Motherleave, no job','Sickleave, no job']
 
     def dim_action(self,state):
+        '''
+        Toimintojen lukumäärät tilan mukaan: (päähenkilö, puoliso, päähenkilön tunnit, puolison tunnit).
+        '''
         emp,g,pension,raw_wage,age,time_in_state,paid_pension,pink,toe,toekesto,tyohist,used_unemp_benefit,\
             wage_red,unemp_after_ra,unempwage,unempwage_basis,prefnoise,spouse_prefnoise,c3,c7,c18,\
             unemp_left,oikeus,toe58,ove_paid,jasen,\
@@ -5995,12 +5622,21 @@ class UnemploymentEnv_v12(gym.Env):
         return (n_acts,n_sp_acts,n_pt_acts,n_sp_pt_acts)
 
     def set_state(self,state):
+        '''
+        Asettaa tilavektorin.
+        '''
         self.state=state
 
     def get_state(self):
+        '''
+        Palauttaa tilavektorin.
+        '''
         return self.state
 
     def get_retirementage(self) -> float:
+        '''
+        Alin vanhuuseläkeikä.
+        '''
         return self.min_retirementage
 
     def get_n_states(self):
@@ -6028,9 +5664,15 @@ class UnemploymentEnv_v12(gym.Env):
         return True
 
     def get_mortstate(self) -> int:
+        '''
+        Kuolleen tilan indeksi (15).
+        '''
         return 15
 
     def get_actions(self,action):
+        '''
+        Purkaa MultiDiscrete-toiminnon: työmarkkina-, säästö- ja tuntitoiminnot päähenkilölle ja puolisolle.
+        '''
         emp_action=int(action[0])
         spouse_action=int(action[1])
 

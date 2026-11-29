@@ -39,6 +39,9 @@ class PersonHistory():
     __slots__ = ('states', 'wage', 'unempbasis', 'wagebasis', 'member', 'latest', 'enimmaisaika')
 
     def __init__(self, n_time: int) -> None:
+        '''
+        Tyhjä historia n_time askeleelle (-1 = ei vielä täytetty).
+        '''
         self.states = np.zeros(n_time)-1         # työllisyystila, -1 = ei vielä täytetty
         self.wage = np.zeros(n_time)-1           # maksettu palkka (1,10) tai etuuden perustepalkka (5,6,14,16,17), muuten 0
         self.unempbasis = np.zeros(n_time)-1     # ansiopäivärahan perustepalkka
@@ -48,6 +51,9 @@ class PersonHistory():
         self.enimmaisaika = 0                    # indeksi, jolloin enimmäisaika viimeksi alkoi
 
     def latest_state(self) -> int:
+        '''
+        Viimeisimmän tallennetun askeleen työmarkkinatila.
+        '''
         return round(self.states[self.latest])
 
 
@@ -63,6 +69,9 @@ class Infostate_v12():
     MAX_CHILDREN = 14
 
     def __init__(self, n_time: int, min_age: float, timestep: float) -> None:
+        '''
+        Kotitalouden historia: päähenkilön ja puolison PersonHistory sekä oletusparametrit.
+        '''
         self.n_time = n_time
         self.min_age = min_age
         self.timestep = timestep
@@ -91,6 +100,9 @@ class Infostate_v12():
                    ansiopvraha_toe: float, disabbasis_tmtuki: float, minage_500: float,
                    tyohistoria_vaatimus500: float, porrasta_toe: bool, randomness: bool,
                    kassanjasenyys_joinrate: Optional[np.ndarray] = None) -> None:
+        '''
+        Asettaa työssäoloehdon ja kassanjäsenyyden parametrit ympäristöltä.
+        '''
         self.max_toe = max_toe
         self.min_toewage = min_toewage
         self.min_halftoewage = min_halftoewage
@@ -115,15 +127,27 @@ class Infostate_v12():
         self.kassanjasen = 0
 
     def person(self, is_spouse: bool = False) -> PersonHistory:
+        '''
+        Päähenkilön tai puolison historia.
+        '''
         return self.spouse if is_spouse else self.main
 
     def histories(self) -> Tuple[PersonHistory, PersonHistory]:
+        '''
+        Molempien henkilöiden historiat (päähenkilö, puoliso).
+        '''
         return self.main, self.spouse
 
     def map_age(self, age: float) -> int:
+        '''
+        Iän muunto aika-askeleen indeksiksi (min_age = 0).
+        '''
         return round((age-self.min_age)*self.inv_timestep)
 
     def age_to_t(self, age: float) -> int:
+        '''
+        Iän muunto aika-askeleen indeksiksi (min_age = 0).
+        '''
         return round((age-self.min_age)/self.timestep)
 
     #############################
@@ -147,6 +171,9 @@ class Infostate_v12():
             p.wage[t] = 0
 
     def set_enimmaisaika(self, p: PersonHistory, age: float) -> None:
+        '''
+        Merkitsee ansiopäivärahan enimmäisajan alkaneeksi iässä age.
+        '''
         p.enimmaisaika = self.age_to_t(age)
 
     def check_aareset(self, p: PersonHistory, age: float) -> bool:
@@ -161,9 +188,15 @@ class Infostate_v12():
     #############################
 
     def get_kassanjasenyys(self) -> bool:
+        '''
+        Onko kotitalous työttömyyskassan jäsen.
+        '''
         return bool(self.kassanjasen)
 
     def set_kassanjasenyys(self, value: int) -> None:
+        '''
+        Asettaa kotitalouden kassanjäsenyyden.
+        '''
         self.kassanjasen = value
 
     def kassanjasenyys_update(self, age: float, empstate: int, rng: np.random.Generator) -> None:
@@ -185,6 +218,9 @@ class Infostate_v12():
     #############################
 
     def add_child(self, age: float) -> None:
+        '''
+        Lisää lapsen, joka syntyy vanhemman iässä age (enintään MAX_CHILDREN).
+        '''
         if self.children_n < self.MAX_CHILDREN:
             self.children_date[self.children_n] = age
             self.children_n += 1
@@ -205,6 +241,9 @@ class Infostate_v12():
         return c3, c7, c18
 
     def can_have_children(self, age: float) -> bool:
+        '''
+        Voiko lapsi syntyä: edellisestä syntymästä on vähintään vuosi.
+        '''
         for k in range(self.children_n):
             if age-self.children_date[k] < 1.0:
                 return False
@@ -215,9 +254,15 @@ class Infostate_v12():
     #############################
 
     def tyossaoloehto(self, toe: float) -> bool:
+        '''
+        Täyttyykö ansiopäivärahan työssäoloehto.
+        '''
         return toe >= self.ansiopvraha_toe
 
     def comp_toe_wage(self, p: PersonHistory) -> Tuple[float, float, float]:
+        '''
+        Työssäoloehto, sen kesto ja palkka valitulla säännöstöllä (nykytila tai porrastus).
+        '''
         if self.porrasta_toe:
             return self.comp_toe_wage_porrastus(p)
         else:
@@ -489,10 +534,16 @@ class Infostate_v12():
     #############################
 
     def render(self) -> None:
+        '''
+        Tulostaa molempien henkilöiden tilahistoriat.
+        '''
         print(f'main states {self.main.states}')
         print(f'spouse states {self.spouse.states}')
 
     def print_ages(self, age: float) -> None:
+        '''
+        Tulostaa lasten iät ja ikäryhmittäiset määrät.
+        '''
         c3, c7, c18 = self.comp_children(age)
         first = True
         for k in range(self.children_n):

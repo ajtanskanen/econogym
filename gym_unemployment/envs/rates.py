@@ -11,12 +11,18 @@ from scipy.interpolate import interp1d
 import random
 
 def interp_reemp(x,emp):
+    '''
+    Interpoloi ikäkohtaiset arvot ikiin 0-99 (sarakevektori).
+    '''
     f = interp1d(x, emp,fill_value='extrapolate')
     jasenyys_x = np.linspace(0, 99, num=100, endpoint=True)
     return f(jasenyys_x)[:,None]
 
 class Rates():
     def __init__(self,year: float=2018,silent: bool=True,max_age: float=70,n_groups: int=6,timestep: float=0.25,min_age: float=18,inv_timestep: float=0,n_empl: int=14,max_retage: float=70):
+        '''
+        Siirtymä- ja väestöaineistot vuodelle year; asettaa ryhmäpainot.
+        '''
         self.year=year
         self.max_age=max_age
         self.min_age=min_age
@@ -40,6 +46,9 @@ class Rates():
         # 15 vuotta täyttänyt väestö koulutusasteen, kunnan, sukupuolen ja ikäryhmän mukaan muuttujina Alue, Ikä, Sukupuoli, Koulutusaste, Tiedot ja Vuosi
         # miehet naiset
         # tasot 9,3-4,5-8 = 9 Ei perusasteen jälkeistä tutkintoa, 3-4 Toinen aste, 5-8 erikoisammattitutkinto
+        '''
+        Ryhmäpainot (miehet, naiset) koulutusasteen mukaan vuosittain, vaihtoehtoinen ryhmäjako (34).
+        '''
         if self.year == 2018:
             self.group_weights=np.array([[0.1776,0.5196,0.3027],[0.1139,0.4406,0.4455]]) # miehet, naiset
         elif self.year == 2019:
@@ -65,6 +74,9 @@ class Rates():
         # 15 vuotta täyttänyt väestö koulutusasteen, kunnan, sukupuolen ja ikäryhmän mukaan muuttujina Alue, Ikä, Sukupuoli, Koulutusaste, Tiedot ja Vuosi
         # miehet naiset
         # tasot 9,3,4-8 = 9 Ei perusasteen jälkeistä tutkintoa, 3-4 Toinen aste, 5-8 erikoisammattitutkinto
+        '''
+        Ryhmäpainot (miehet, naiset) koulutusasteen mukaan vuosittain, vaihtoehtoinen ryhmäjako (48).
+        '''
         if self.year == 2018:
             self.group_weights=np.array([[0.1776,0.5196,0.3027],[0.1139,0.4406,0.4455]]) # miehet, naiset
         elif self.year == 2019:
@@ -90,6 +102,10 @@ class Rates():
         # 15 vuotta täyttänyt väestö koulutusasteen, kunnan, sukupuolen ja ikäryhmän mukaan muuttujina Alue, Ikä, Sukupuoli, Koulutusaste, Tiedot ja Vuosi
         # miehet naiset
         # tasot 9&3,4-6,7-8 = 9,3 Ei perusasteen jälkeistä tutkintoa tai toinen aste, 4-6 koulutus, 7-8 korkeampi yliopisto
+        '''
+        Ryhmäpainot (miehet, naiset) koulutusasteen mukaan vuosittain (käytössä): 0 perus- tai toinen aste,
+        1 ISCED 4-6, 2 ISCED 7-8.
+        '''
         if self.year == 2018:
             self.group_weights=np.array([[0.6526,0.2210,0.1264],[0.5036,0.3234,0.1730]]) # miehet, naiset
         elif self.year == 2019:
@@ -112,6 +128,9 @@ class Rates():
             raise ValueError(f'Rates.setup_group_weights_46: unsupported year {self.year}')
 
     def get_group_weights(self):
+        '''
+        Ryhmäpainot (miehet, naiset) x 3 ryhmää.
+        '''
         return self.group_weights
         
     def get_wees(self,g: int,w0: float,w1: float,intensity: float=1.0):
@@ -121,10 +140,16 @@ class Rates():
         return w0*intensity,w1*intensity,self.get_w(g,w0,w1)*intensity
 
     def get_w(self,g: int,a0: float,a1: float,intensity: float=1.0):
+        '''
+        Kolmannen ryhmän arvo, jolla ryhmien painotettu keskiarvo on intensity.
+        '''
         return (intensity-a0*self.group_weights[g,0]-a1*self.group_weights[g,1])/self.group_weights[g,2]
         
     def get_mort_rate_nogroups(self):
         # tilastokeskuksen kuolleisuusdata 2017 sukupuolittain
+        '''
+        Kuolleisuus iän mukaan ilman ryhmäjakoa (Tilastokeskus 2017).
+        '''
         mort=np.array([2.12,0.32,0.17,0.07,0.07,0.10,0.00,0.09,0.03,0.13,0.03,0.07,0.10,0.10,0.10,0.23,0.50,0.52,0.42,0.87,0.79,0.66,0.71,0.69,0.98,0.80,0.77,1.07,0.97,0.76,0.83,1.03,0.98,1.20,1.03,0.76,1.22,1.29,1.10,1.26,1.37,1.43,1.71,2.32,2.22,1.89,2.05,2.15,2.71,2.96,3.52,3.54,4.30,4.34,5.09,4.75,6.17,5.88,6.67,8.00,9.20,10.52,10.30,12.26,12.74,13.22,15.03,17.24,18.14,17.78,20.35,25.57,23.53,26.50,28.57,31.87,34.65,40.88,42.43,52.28,59.26,62.92,68.86,72.70,94.04,99.88,113.11,128.52,147.96,161.89,175.99,199.39,212.52,248.32,260.47,284.01,319.98,349.28,301.37,370.17,370.17])/1000.0
         
         return mort
@@ -3737,6 +3762,9 @@ class Rates():
         return xmen,xwomen,threem,threew
         
     def print_svrate(self):
+        '''
+        Tulostaa sairauspäivärahan alkavuudet aika-askeleen tasolla.
+        '''
         xmen,xwomen,threem,threew = self.get_svrate()
         xmen = 1-(1-xmen)**(1-self.timestep)
         xwomen = 1-(1-xwomen)**(1-self.timestep)
@@ -4324,6 +4352,9 @@ class Rates():
         return birth                                                                     
         
     def get_pinkslip_rate(self):
+        '''
+        Vuotuinen irtisanomistodennäköisyys ryhmittäin.
+        '''
         pinkslip_intensity=np.zeros(6)
         if False:
             pinkslip_intensity[0:3]=0.05 # todennäköisyys tulla irtisanotuksi vuodessa, miehet
@@ -4339,6 +4370,9 @@ class Rates():
         return pinkslip_intensity
 
     def get_pinkslip_rate_v7(self):
+        '''
+        Vuotuinen irtisanomistodennäköisyys ryhmittäin ja iän mukaan (v7).
+        '''
         pinkslip_intensity=np.zeros((6,100))
         if False:
             pinkslip_intensity[0:3,:]=0.05 # todennäköisyys tulla irtisanotuksi vuodessa, miehet
@@ -4354,6 +4388,9 @@ class Rates():
         return pinkslip_intensity
 
     def get_pinkslip_rate_v8(self):
+        '''
+        Vuotuinen irtisanomistodennäköisyys ryhmittäin ja iän mukaan (v8).
+        '''
         pinkslip_intensity=np.zeros((6,100))
         if False:
             pinkslip_intensity[0:3,:]=0.05 # todennäköisyys tulla irtisanotuksi vuodessa, miehet
@@ -4369,6 +4406,9 @@ class Rates():
         return pinkslip_intensity
 
     def get_pinkslip_rate_v10(self):
+        '''
+        Vuotuinen irtisanomistodennäköisyys ryhmittäin ja iän mukaan (v10).
+        '''
         pinkslip_intensity=np.zeros((6,100))
         if False:
             pinkslip_intensity[0:3,:]=0.05 # todennäköisyys tulla irtisanotuksi vuodessa, miehet
@@ -4471,6 +4511,9 @@ class Rates():
         return pinkslip_intensity   
     
     def map_5year(self,mar):
+        '''
+        Levittää 5-vuotisikäryhmien arvot yksittäisille ikävuosille.
+        '''
         arr=np.zeros(self.max_age+2)
         mins=np.array([15,20,25,30,35,40,45,50,55,60,65,70])
         maxs=np.array([20,25,30,35,40,45,50,55,60,65,70,75])
@@ -4482,6 +4525,9 @@ class Rates():
         return arr
         
     def get_initial_marriage_ratio(self):
+        '''
+        Parisuhteessa olevien osuus 18-vuotiaana alkutilassa.
+        '''
         return 0.0367
     
         
@@ -4573,6 +4619,9 @@ class Rates():
         w_m, w_f = w_m/np.sum(w_m), w_f/np.sum(w_f)
 
         def ipf(seed, rows, cols):
+            '''
+            Iteratiivinen suhteellinen sovitus (IPF): skaalaa matriisin rivi- ja sarakesummat annetuiksi.
+            '''
             x = np.array(seed, dtype=float)
             for _ in range(n_iter):
                 x *= (rows/np.maximum(x.sum(axis=1),1e-300))[:,None]
@@ -4602,6 +4651,9 @@ class Rates():
         p0 = self.get_initial_marriage_ratio()
 
         def share(m):
+            '''
+            Parisuhteessa olevien keskimääräinen osuus ikävälillä, kun parinmuodostusta kerrotaan m:llä.
+            '''
             p = p0
             acc = 0.0
             for k in range(n_steps):
@@ -4640,6 +4692,9 @@ class Rates():
 
     def get_divorce_rate(self):
 
+        '''
+        Eroamisintensiteetti iän mukaan aika-askeleen tasolla.
+        '''
         divorce_rate=np.zeros(105)
         divorce_rate[18:]=0.9*np.array([0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.050000,0.05,0.050000,0.050000])
 
@@ -4651,6 +4706,9 @@ class Rates():
         # TK:n aineisto vuodelta 2018
         # iät 18-70
         
+        '''
+        Ikä- ja sukupuolikohtaiset keskipalkat sekä ryhmäkertoimet vuodelle (TK:n aineisto 2018, indeksoitu).
+        '''
         if self.year==2018:
             palkat_ika_miehet=12.5*np.array([2339.01,2339.01,2339.01,2489.09,2571.40,2632.58,2718.03,2774.21,2884.89,2987.55,3072.40,3198.48,3283.81,3336.51,3437.30,3483.45,3576.67,3623.00,3731.27,3809.58,3853.66,3995.90,4006.16,4028.60,4104.72,4181.51,4134.13,4157.54,4217.15,4165.21,4141.23,4172.14,4121.26,4127.43,4134.00,4093.10,4065.53,4063.17,4085.31,4071.25,4026.50,4031.17,4047.32,4026.96,4028.39,4163.14,4266.42,4488.40,4201.40,4252.15,4443.96,3316.92,3536.03,3536.03])
             palkat_ika_naiset=12.5*np.array([2223.96,2223.96,2223.96,2257.10,2284.57,2365.57,2443.64,2548.35,2648.06,2712.89,2768.83,2831.99,2896.76,2946.37,2963.84,2993.79,3040.83,3090.43,3142.91,3159.91,3226.95,3272.29,3270.97,3297.32,3333.42,3362.99,3381.84,3342.78,3345.25,3360.21,3324.67,3322.28,3326.72,3326.06,3314.82,3303.73,3302.65,3246.03,3244.65,3248.04,3223.94,3211.96,3167.00,3156.29,3175.23,3228.67,3388.39,3457.17,3400.23,3293.52,2967.68,2702.05,2528.84,2528.84])
@@ -4683,9 +4741,15 @@ class Rates():
             raise ValueError(f'Rates.setup_salaries_v3: unsupported year {self.year}')
             
         def map_age18(x):
+            '''
+            Iän muunto indeksiksi (18 v = 0).
+            '''
             return int(x-18)
             
         def ifunc(palkat,x1,x2):
+            '''
+            Interpoloi vuosittaiset palkat aika-askeleen tarkkuudelle välille x1-x2.
+            '''
             x = np.linspace(18, 72, num=54, endpoint=True)
             f = interp1d(x, palkat, fill_value='extrapolate')
             n_time = int(np.round((x2-x1)*self.inv_timestep))+2
@@ -4694,6 +4758,9 @@ class Rates():
             return f(palkat_x)        
 
         def gfunc(palkat,x1,x2):
+            '''
+            Interpoloi ryhmäkertoimet (3 saraketta) aika-askeleen tarkkuudelle välille x1-x2.
+            '''
             x = np.linspace(18, 73, num=55, endpoint=True)
             n_time = int(np.round((x2-x1)*self.inv_timestep))+2
             palkat_x = np.linspace(x1, x2, num=n_time, endpoint=True)
@@ -4779,6 +4846,9 @@ class Rates():
         # iät 18-70
         # päivitetty 2025
         
+        '''
+        Ikä- ja sukupuolikohtaiset keskipalkat sekä ryhmäkertoimet vuodelle palkkaindeksillä (päivitetty 2025).
+        '''
         wi = self.get_wageinflation()
         ind2019 = wi[1] # 1.021243 # 1.019
         ind2020 = wi[2] # 1.01987 # 1.013
@@ -4828,9 +4898,15 @@ class Rates():
             raise ValueError(f'Rates.setup_salaries_v4: unsupported year {self.year}')
             
         def map_age18(x):
+            '''
+            Iän muunto indeksiksi (18 v = 0).
+            '''
             return int(x-18)
             
         def ifunc(palkat,x1,x2):
+            '''
+            Interpoloi vuosittaiset palkat aika-askeleen tarkkuudelle välille x1-x2.
+            '''
             x = np.linspace(18, 72, num=54, endpoint=True)
             f = interp1d(x, palkat, fill_value='extrapolate')
             n_time = int(np.round((x2-x1)*self.inv_timestep))+2
@@ -4839,6 +4915,9 @@ class Rates():
             return f(palkat_x)        
 
         def gfunc(palkat,x1,x2):
+            '''
+            Interpoloi ryhmäkertoimet (3 saraketta) aika-askeleen tarkkuudelle välille x1-x2.
+            '''
             x = np.linspace(18, 73, num=55, endpoint=True)
             n_time = int(np.round((x2-x1)*self.inv_timestep))+2
             palkat_x = np.linspace(x1, x2, num=n_time, endpoint=True)
@@ -4865,6 +4944,9 @@ class Rates():
         return palkat_ika_miehet,palkat_ika_naiset,g_r
         
     def get_kassanjasenyys_rate(self):
+        '''
+        Kassaan liittymisen todennäköisyys ja kassanjäsenten osuus iän mukaan.
+        '''
         rate_age=np.array([18,30,40,50,60,74])
         #rate_obs=np.array([0.429,0.836,0.917,0.946,0.933,0.933])
         #rate_obs=np.array([0.20,0.836,0.917,0.946,0.933,0.933])
@@ -4893,6 +4975,9 @@ class Rates():
         return kassanjasenyys_joinrate,kassanjasenyys_rate
     
     def get_kassanjasenyys_rate_v11(self):
+        '''
+        Kassaan liittymisen todennäköisyys ja kassanjäsenten osuus iän mukaan (v11-v12).
+        '''
         rate_age=np.array([18,30,40,50,60,74])
         palkansaajista=np.array([0.20,0.836,0.917,0.933,0.933,0.933])
         yrittajista=np.array([0.121,0.121,0.121,0.121,0.121,0.121])
@@ -5704,6 +5789,9 @@ class Rates():
         return reemp_ft,reemp_pt,prob_3m_oa,parttime_fullemp_prob,fulltime_pt_prob_3m                              
         
     def get_tyelpremium(self):
+        '''
+        TyEL-kokonaismaksu vuosittain (historia ja ETK:n ennuste).
+        '''
         tyel_kokomaksu=np.zeros((2100,5))
         # data
         tyel_kokomaksu[1962:2022]=[5.0,5.0,5.0,5.0,5.0,5.0,5.0,5.15,5.15,5.65,6.1,6.4,6.9,7.9,9.9,12.0,10.0,11.7,13.3,13.3,12.4,11.1,11.1,11.5,12.2,13.0,13.8,14.9,16.9,16.9,14.4,18.5,18.6,20.6,21.1,21.2,21.5,21.5,21.5,21.1,21.1,21.4,21.4,21.6,21.2,21.1,21.1,21.3,21.6,22.1,22.8,22.8,23.6,24.0,24.0,24.4,24.4,24.4,24.4,24.4,24.4]
@@ -5717,6 +5805,9 @@ class Rates():
         # kotitalouksien varallisuus
         # / StatFin / Tulot ja kulutus / Kotitalouksien varallisuus / 136l -- Kotitalouksien varat, velat ja tulot viitehenkilön ikäryhmän mukaan, 1987-2019
         # vuodelta 2019
+        '''
+        Satunnainen alkuvarallisuus ryhmän mukaan.
+        '''
         varat=np.array([-4_257,1_979,17_031,-4_257,1_979,17_031])/2
         std=np.array([4_000,4_000,10_000,4_000,4_000,10_000])/2
         r=std*random.randn(1)+varat[g]
@@ -5724,6 +5815,9 @@ class Rates():
         return r
     
     def get_initial_state_weights_v9(self):
+        '''
+        Alkutilojen painot sukupuolittain ryhmäpainoilla yhdistettyinä (v9).
+        '''
         wgr = self.get_group_weights()
         weight = self.get_initial_weights_v9()
         sweight = np.zeros((7,1))

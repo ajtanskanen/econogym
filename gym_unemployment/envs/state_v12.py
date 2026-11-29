@@ -21,6 +21,9 @@ class Statevector_v12():
     Implements class for handling of state vector
     '''
     def __init__(self,n_empl: int,n_groups: int,n_parttime_action: int,include_mort: bool,get_paid_wage):
+        '''
+        Tilavektorin koodaus: dimensiot ja skaalaukset neuroverkkoa varten.
+        '''
         self.eps:float = 1e-20
         self.n_empl:int =n_empl
         self.n_groups:int =n_groups # 3 per gender (6 in total)
@@ -46,6 +49,9 @@ class Statevector_v12():
         self.get_paid_wage = get_paid_wage
 
     def update_state_encoding(self,min_age: float,max_age: float,min_retirementage: float,min_ove_age: float,timestep: float):
+        '''
+        Päivittää ikä- ja aikaskaalaukset ympäristön ikärajojen mukaan.
+        '''
         self.min_age:float = min_age
         self.max_age:float = max_age
         self.age_scale:float = (self.max_age-self.min_age)/2
@@ -219,6 +225,9 @@ class Statevector_v12():
 
     def get_state_name(self):
         #if self.include_preferencenoise:
+        '''
+        Tilavektorin komponenttien nimet indeksin mukaan.
+        '''
         d=np.empty(self.n_states+2, dtype='U256')
         #else:
         #    d=np.empty(self.n_states, dtype='U256')
@@ -316,6 +325,9 @@ class Statevector_v12():
             print(f'{i}: {names[i]}: {vec[i]}')
 
     def get_onehot(self,vec,a,n,desc):
+        '''
+        Lukee one-hot-koodatun luvun vektorin kohdasta a (pituus n); tulostaa virheen, jos ei löydy.
+        '''
         g=-1
         pos=a
         for k in range(n):
@@ -618,6 +630,9 @@ class Statevector_v12():
         return retdict
                               
     def random_init_state(self,minage: float=18,maxage: float=70,rng=None):
+        '''
+        Satunnainen tilavektori testausta varten.
+        '''
         if rng is None:
             rng = np.random.default_rng()
         emp=rng.integers(0,self.n_empl)
@@ -725,6 +740,9 @@ class Statevector_v12():
         return vec
         
     def unit_test_code_decode(self,rng=None):
+        '''
+        Testi: satunnaisen tilan koodaus ja purku palauttavat samat arvot.
+        '''
         if rng is None:
             rng = np.random.default_rng()
         print('unit_test_code_decode')
@@ -923,6 +941,9 @@ class Statevector_v12():
                     main_humancapital,main_humancapital2,
                     spouse_humancapital,spouse_humancapital2):
                     
+        '''
+        Vertaa alkuperäisiä ja purettuja tilamuuttujia ja tulostaa erot.
+        '''
         if not emp==emp2:  
             print('emp: {} vs {}'.format(emp,emp2))
         if not g==g2:  
@@ -1011,11 +1032,17 @@ class Statevector_v12():
         self.test_var(spouse_humancapital,spouse_humancapital2,'spouse_humancapital')
 
     def test_var(self,v1,v2,vname):
+        '''
+        Tulostaa muuttujan, jos arvot eivät ole yhtäsuuret (math.isclose).
+        '''
         if not math.isclose(v1,v2):  
             print(f'{vname}: {v1} vs {v2}')
     
     def check_state_vec(self,vec1,vec2):
 
+        '''
+        Vertaa kahta tilavektoria purettuina muuttujittain ja tulostaa erot.
+        '''
         emp2,g2,p2_g,pension2,old_wage2,age2,time_in_state2,paid_pension2,pink2,toe2,toekesto2,\
             tyohist2,used_unemp_benefit2,wage_reduction2,unemp_after_ra2,\
             unempwage2,unempwage_basis2,main_prefnoise2,spouse_prefnoise2,\
@@ -1167,6 +1194,9 @@ class Statevector_v12():
 
 
     def setup_state_encoding(self):
+        '''
+        One-hot-koodausmatriisit työmarkkinatiloille ja ryhmille.
+        '''
         self.state_encoding=np.zeros((self.n_empl,self.n_empl))
         for s in range(self.n_empl):
             self.state_encoding[s,s]=1
@@ -1178,6 +1208,9 @@ class Statevector_v12():
             self.spousestate_encoding[s,s]=1
 
     def swap_spouses(self,vec):
+        '''
+        Vaihtaa tilavektorissa päähenkilön ja puolison roolit.
+        '''
         employment_status,g,spouse_g,pension,wage,age,time_in_state,tyoelake_maksussa,pinkslip,toe,\
             toekesto,tyoura,used_unemp_benefit,wage_reduction,unemp_after_ra,unempwage,\
             unempwage_basis,main_prefnoise,spouse_prefnoise,children_under3,children_under7,children_under18,\
