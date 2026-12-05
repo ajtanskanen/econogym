@@ -20,9 +20,18 @@ class Statevector_v12():
     '''
     Implements class for handling of state vector
     '''
-    def __init__(self,n_empl: int,n_groups: int,n_parttime_action: int,include_mort: bool,get_paid_wage):
+    def __init__(self,n_empl: int,n_groups: int,n_parttime_action: int,include_mort: bool,get_paid_wage,include_asumisaika: bool=False,include_tausta: bool=False,
+                 include_time_to_abroad: bool=False):
         '''
         Tilavektorin koodaus: dimensiot ja skaalaukset neuroverkkoa varten.
+        include_asumisaika: Suomessa asumisaika (päähenkilö, puoliso) vektorin loppuun; käytössä muuttoliikkeen kanssa,
+        muuten vektori säilyy ennallaan (vanhat mallit).
+        include_tausta: ulkomaalaistausta (päähenkilö, puoliso; 1 = ulkomaalaistaustainen, 0 = suomalaistaustainen)
+        vektorin loppuun (asumisajan jälkeen).
+        include_time_to_abroad: päähenkilön ja puolison aika (v) seuraavaan muuttoon, Suomessa maastamuuttoon ja
+        ulkomailla paluumuuttoon, vektorin loppuun (taustan jälkeen). Sinkut muuttavat kukin omalla ajastimellaan,
+        avo- tai avioparilla on yhteinen ajastin (molemmissa paikoissa sama arvo). Muutto on ennalta arvottu, joten
+        kriitikko näkee sen tulevan.
         '''
         self.eps:float = 1e-20
         self.n_empl:int =n_empl
@@ -44,6 +53,21 @@ class Statevector_v12():
         self.lapsia_scale:float = 5
         self.toe_scale:float = 14/12
         self.n_states:int = self.n_empl+self.n_groups+self.n_groups+self.n_empl+58+3+4+1
+        # työsuhde (päähenkilö, puoliso) vektorin lopussa
+        self.tyosuhde_pos:int = self.n_states+2
+        # Suomessa asumisaika (päähenkilö, puoliso) työsuhteen jälkeen, jos include_asumisaika
+        self.include_asumisaika:bool = include_asumisaika
+        self.asumisaika_pos:int = self.tyosuhde_pos+2
+        self.asumisaika_scale:float = 25.0
+        # ulkomaalaistausta (päähenkilö, puoliso) asumisajan jälkeen, jos include_tausta
+        self.include_tausta:bool = include_tausta
+        self.tausta_pos:int = self.asumisaika_pos+2 if include_asumisaika else self.tyosuhde_pos+2
+        # aika seuraavaan muuttoon (päähenkilö, puoliso) taustan jälkeen, jos include_time_to_abroad
+        self.include_time_to_abroad:bool = include_time_to_abroad
+        self.time_to_abroad_pos:int = self.tausta_pos+2 if include_tausta else self.tausta_pos
+        self.time_to_abroad_scale:float = 20.0
+        self.time_to_abroad_cap:float = 100.0 # ei muuttoa ennen max_age:a
+        self.n_vec:int = self.time_to_abroad_pos+2 if include_time_to_abroad else self.time_to_abroad_pos
         #self.update_state_encoding(min_age,max_age,min_retirementage,min_ove_age,timestep)
         self.include_preferencenoise:bool = True # include_preferencenoise
         self.get_paid_wage = get_paid_wage
@@ -88,17 +112,17 @@ class Statevector_v12():
                         main_until_outsider: float,spouse_until_outsider: float, # 2
                         main_karenssia_jaljella: float,spouse_karenssia_jaljella: float, #2
                         main_humancapital: float,spouse_humancapital: float,
-                        main_prefnoise : float,spouse_prefnoise : float):  # 0
+                        main_prefnoise : float,spouse_prefnoise : float,  # 2
+                        main_tyosuhde: bool=False,spouse_tyosuhde: bool=False,  # 2
+                        main_asumisaika: float=0.0,spouse_asumisaika: float=0.0,  # 2 (vain include_asumisaika)
+                        main_ulkomaalaistausta: bool=False,spouse_ulkomaalaistausta: bool=False,  # 2 (vain include_tausta)
+                        time_to_abroad: float=100.0,spouse_time_to_abroad: float=100.0):  # 2 (vain include_time_to_abroad)
         '''
         Tilan koodaus neuroverkkoa varten. Arvot skaalataan ja tilat one-hot-enkoodataan
 
         Käytetään, jos kuolleisuus ei mukana
         '''
-        n_states=self.n_states
-        #if self.include_preferencenoise:
-        d=np.zeros(n_states+2,dtype=np.float64)
-        #else:
-        #    d=np.zeros(n_states,dtype=np.float64)
+        d=np.zeros(self.n_vec,dtype=np.float64)
         
         states=self.n_empl # 16
         d[0:states]=self.state_encoding[emp,:]
@@ -221,6 +245,18 @@ class Statevector_v12():
         d[states5+66]=main_prefnoise
         d[states5+67]=spouse_prefnoise
 
+        d[self.tyosuhde_pos]=float(main_tyosuhde)
+        d[self.tyosuhde_pos+1]=float(spouse_tyosuhde)
+        if self.include_asumisaika:
+            d[self.asumisaika_pos]=(main_asumisaika-self.asumisaika_scale)/self.asumisaika_scale
+            d[self.asumisaika_pos+1]=(spouse_asumisaika-self.asumisaika_scale)/self.asumisaika_scale
+        if self.include_tausta:
+            d[self.tausta_pos]=float(main_ulkomaalaistausta)
+            d[self.tausta_pos+1]=float(spouse_ulkomaalaistausta)
+        if self.include_time_to_abroad:
+            d[self.time_to_abroad_pos]=(min(time_to_abroad,self.time_to_abroad_cap)-self.time_to_abroad_scale)/self.time_to_abroad_scale
+            d[self.time_to_abroad_pos+1]=(min(spouse_time_to_abroad,self.time_to_abroad_cap)-self.time_to_abroad_scale)/self.time_to_abroad_scale
+
         return d
 
     def get_state_name(self):
@@ -228,7 +264,7 @@ class Statevector_v12():
         '''
         Tilavektorin komponenttien nimet indeksin mukaan.
         '''
-        d=np.empty(self.n_states+2, dtype='U256')
+        d=np.empty(self.n_vec, dtype='U256')
         #else:
         #    d=np.empty(self.n_states, dtype='U256')
                     
@@ -313,6 +349,17 @@ class Statevector_v12():
         #if self.include_preferencenoise:
         d[states5+66]='main_prefnoise'
         d[states5+67]='spouse_prefnoise'
+        d[self.tyosuhde_pos]='main_tyosuhde'
+        d[self.tyosuhde_pos+1]='spouse_tyosuhde'
+        if self.include_asumisaika:
+            d[self.asumisaika_pos]='main_asumisaika'
+            d[self.asumisaika_pos+1]='spouse_asumisaika'
+        if self.include_tausta:
+            d[self.tausta_pos]='main_ulkomaalaistausta'
+            d[self.tausta_pos+1]='spouse_ulkomaalaistausta'
+        if self.include_time_to_abroad:
+            d[self.time_to_abroad_pos]='time_to_abroad'
+            d[self.time_to_abroad_pos+1]='spouse_time_to_abroad'
 
         return d        
 
@@ -460,7 +507,8 @@ class Statevector_v12():
     def state_encode_persons(self,m: Person,s: Person,age: float,
                              children_under3: int,children_under7: int,children_under18: int,
                              kassanjasenyys: bool,puoliso: bool,
-                             time_to_marriage: float,time_to_divorce: float,until_birth: float) -> np.ndarray:
+                             time_to_marriage: float,time_to_divorce: float,until_birth: float,
+                             time_to_abroad: float=100.0,spouse_time_to_abroad: float=100.0) -> np.ndarray:
         '''
         Tilan koodaus Person-olioista (m = päähenkilö, s = puoliso). Sama vektori kuin state_encode.
 
@@ -488,7 +536,45 @@ class Statevector_v12():
                                 time_to_marriage,time_to_divorce,until_birth,
                                 m.until_student,s.until_student,m.until_outsider,s.until_outsider,
                                 m.karenssia_jaljella,s.karenssia_jaljella,m.humancapital,s.humancapital,
-                                m.prefnoise,s.prefnoise)
+                                m.prefnoise,s.prefnoise,
+                                main_tyosuhde=m.tyosuhde,spouse_tyosuhde=s.tyosuhde,
+                                main_asumisaika=m.asumisaika,spouse_asumisaika=s.asumisaika,
+                                main_ulkomaalaistausta=m.ulkomaalaistausta,spouse_ulkomaalaistausta=s.ulkomaalaistausta,
+                                time_to_abroad=time_to_abroad,spouse_time_to_abroad=spouse_time_to_abroad)
+
+    def decode_tyosuhde(self,vec: np.ndarray) -> Tuple[bool,bool]:
+        '''
+        Päähenkilön ja puolison työsuhde (True/False) tilavektorin lopusta.
+        '''
+        return bool(vec[self.tyosuhde_pos]>0.5),bool(vec[self.tyosuhde_pos+1]>0.5)
+
+    def decode_asumisaika(self,vec: np.ndarray) -> Tuple[float,float]:
+        '''
+        Päähenkilön ja puolison Suomessa asumisaika (v) tilavektorin lopusta; 0, jos ei mukana tilassa.
+        '''
+        if not self.include_asumisaika:
+            return 0.0,0.0
+        return float(vec[self.asumisaika_pos]*self.asumisaika_scale+self.asumisaika_scale),\
+               float(vec[self.asumisaika_pos+1]*self.asumisaika_scale+self.asumisaika_scale)
+
+    def decode_tausta(self,vec: np.ndarray) -> Tuple[bool,bool]:
+        '''
+        Päähenkilön ja puolison ulkomaalaistausta (True = ulkomaalaistaustainen) tilavektorin lopusta;
+        False (suomalaistaustainen), jos ei mukana tilassa.
+        '''
+        if not self.include_tausta:
+            return False,False
+        return bool(vec[self.tausta_pos]>0.5),bool(vec[self.tausta_pos+1]>0.5)
+
+    def decode_time_to_abroad(self,vec: np.ndarray) -> Tuple[float,float]:
+        '''
+        Päähenkilön ja puolison aika (v) seuraavaan muuttoon (maasta tai takaisin) tilavektorin lopusta;
+        cap, jos ei mukana tilassa.
+        '''
+        if not self.include_time_to_abroad:
+            return self.time_to_abroad_cap,self.time_to_abroad_cap
+        return float(vec[self.time_to_abroad_pos]*self.time_to_abroad_scale+self.time_to_abroad_scale),\
+               float(vec[self.time_to_abroad_pos+1]*self.time_to_abroad_scale+self.time_to_abroad_scale)
 
     def state_decode_persons(self,vec: np.ndarray,m: Person=None,s: Person=None):
         '''
@@ -522,6 +608,9 @@ class Statevector_v12():
             m.until_student,s.until_student,m.until_outsider,s.until_outsider,\
             m.karenssia_jaljella,s.karenssia_jaljella,m.humancapital,s.humancapital\
                  = self.state_decode(vec)
+        m.tyosuhde,s.tyosuhde = self.decode_tyosuhde(vec)
+        m.asumisaika,s.asumisaika = self.decode_asumisaika(vec)
+        m.ulkomaalaistausta,s.ulkomaalaistausta = self.decode_tausta(vec)
 
         return m,s,age,children_under3,children_under7,children_under18,kassanjasen,puoliso,\
             time_to_marriage,time_to_divorce,until_birth
@@ -625,6 +714,11 @@ class Statevector_v12():
         #    retdict['main_prefnoise']=float(0)
         #    retdict['spouse_prefnoise']=float(0)
 
+        retdict['main_tyosuhde'],retdict['spouse_tyosuhde'] = self.decode_tyosuhde(vec)
+        retdict['main_asumisaika'],retdict['spouse_asumisaika'] = self.decode_asumisaika(vec)
+        retdict['main_ulkomaalaistausta'],retdict['spouse_ulkomaalaistausta'] = self.decode_tausta(vec)
+        retdict['time_to_abroad'],retdict['spouse_time_to_abroad'] = self.decode_time_to_abroad(vec)
+
         # here are 70 variables including pref_noise that is not used => 69 state variables
 
         return retdict
@@ -707,9 +801,9 @@ class Statevector_v12():
         spouse_humancapital = rng.uniform(0,10.0)
         
         if age<65:
-            if puoliso_tila in set([2,8,9]):
+            if puoliso_tila in {2,8,9}:
                 puoliso_tila=0
-            if emp in set([2,8,9]):
+            if emp in {2,8,9}:
                 emp=0
             kansanelake=0
             puoliso_kansanelake=0
@@ -1227,6 +1321,10 @@ class Statevector_v12():
             time_to_marriage,time_to_divorce,until_child,main_until_student,spouse_until_student,main_until_outsider,spouse_until_outsider,\
             main_karenssia_jaljella,spouse_karenssia_jaljella,main_humancapital,spouse_humancapital \
                 =self.state_decode(vec)           
+        main_tyosuhde,spouse_tyosuhde = self.decode_tyosuhde(vec)
+        main_asumisaika,spouse_asumisaika = self.decode_asumisaika(vec)
+        main_tausta,spouse_tausta = self.decode_tausta(vec)
+        time_to_abroad,spouse_time_to_abroad = self.decode_time_to_abroad(vec)
 
         if g>=3:
             g=g-3
@@ -1253,7 +1351,11 @@ class Statevector_v12():
             time_to_marriage,time_to_divorce,until_child,
             spouse_until_student,main_until_student,spouse_until_outsider,main_until_outsider,spouse_karenssia_jaljella,main_karenssia_jaljella,
             spouse_humancapital,main_humancapital,
-            spouse_prefnoise,main_prefnoise)
+            spouse_prefnoise,main_prefnoise,
+            main_tyosuhde=spouse_tyosuhde,spouse_tyosuhde=main_tyosuhde,
+            main_asumisaika=spouse_asumisaika,spouse_asumisaika=main_asumisaika,
+            main_ulkomaalaistausta=spouse_tausta,spouse_ulkomaalaistausta=main_tausta,
+            time_to_abroad=spouse_time_to_abroad,spouse_time_to_abroad=time_to_abroad)
             
     def set_state_limits(self,debug=True):
         '''
@@ -1476,6 +1578,18 @@ class Statevector_v12():
         #if self.include_preferencenoise:
         low.extend([pref_min,pref_min]) # main_prefnoise, spouse_prefnoise
         high.extend([pref_max,pref_max])
+
+        low.extend([0,0]) # main_tyosuhde, spouse_tyosuhde
+        high.extend([1,1])
+        if self.include_asumisaika: # asumisaika 0..100 v
+            low.extend([-1,-1])
+            high.extend([(100-self.asumisaika_scale)/self.asumisaika_scale]*2)
+        if self.include_tausta: # ulkomaalaistausta 0/1
+            low.extend([0,0])
+            high.extend([1,1])
+        if self.include_time_to_abroad: # 0..cap v (päähenkilö, puoliso)
+            low.extend([-1,-1])
+            high.extend([(self.time_to_abroad_cap-self.time_to_abroad_scale)/self.time_to_abroad_scale]*2)
                 
         low=np.array(low,dtype=np.float32)
         high=np.array(high,dtype=np.float32)            

@@ -29,7 +29,7 @@ from typing import Optional, Tuple
 EMP_STATES = frozenset({1, 10})
 UNEMP_STATES = frozenset({0, 4})
 RET_STATES = frozenset({2, 3, 8, 9})
-TOE_ACCEPTED_STATES = frozenset({5, 6, 7, 12, 14, 16, 17}) # pidentävät jaksot: eivät kuluta tarkastelujaksoa
+TOE_ACCEPTED_STATES = frozenset({5, 6, 7, 12, 14}) # pidentävät jaksot: eivät kuluta tarkastelujaksoa
 
 
 class PersonHistory():
@@ -164,7 +164,7 @@ class Infostate_v12():
         p.member[t] = self.kassanjasen
         if state in EMP_STATES:
             p.wage[t] = paid_wage
-        elif state in {5, 6, 14, 16, 17}:
+        elif state in {5, 6, 14}:
             p.wage[t] = basiswage
             p.wagebasis[t] = basiswage
         else:
@@ -457,9 +457,9 @@ class Infostate_v12():
             if empstate in EMP_STATES:
                 value = p.wage[x]
                 w = value
-            elif empstate in {5, 6, 16}:
+            elif empstate in {5, 6}:
                 value = 1.17*p.wagebasis[x] # FIXME!
-            elif empstate in {14, 17}:
+            elif empstate in {14}:
                 value = 0.62*p.wagebasis[x] # FIXME!
             elif empstate in UNEMP_STATES:
                 value = 0.75*p.unempbasis[x]
@@ -487,7 +487,7 @@ class Infostate_v12():
             empstate = p.states[x]
             if empstate in EMP_STATES:
                 value = p.wage[x]
-            elif empstate in {5, 6, 14, 16, 17}:
+            elif empstate in {5, 6, 14}:
                 value = p.wagebasis[x] # FIXME!
             elif empstate in {7, 12, 13}:
                 # kotihoidontuki, opiskelu ja työmarkkinatuki eivät kerrytä päivärahan perustetta:
@@ -517,7 +517,7 @@ class Infostate_v12():
             emps = p.states[t2]
             if printti:
                 print(f'emps {emps} t2 {t2} toes {toes}')
-            if emps in {5, 6, 7, 14, 16, 17}:
+            if emps in {5, 6, 7, 14}:
                 pass
             elif emps in EMP_STATES or emps in UNEMP_STATES:
                 if p.wage[t2]:

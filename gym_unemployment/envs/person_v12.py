@@ -33,6 +33,9 @@ class Person:
     paid_wage: float = 0.0
     old_paid_wage: float = 0.0
     pt_action: int = 0                       # tuntivalinta
+    tyosuhde: bool = False                   # työsuhde (1) vai ei (0); vapailla (5,6,7,14) säilyy edeltävästä tilasta
+    asumisaika: float = 0.0                  # Suomessa asuttu aika 16 ikävuoden jälkeen (v); kasvaa, kun ei ulkomailla eikä kuollut
+    ulkomaalaistausta: bool = False          # ulkomaalaistaustainen (True) vai suomalaistaustainen (False); ei muutu episodin aikana
     pt_factor: float = 0.0
     wage_reduction: float = 0.0
     humancapital: float = 0.0
@@ -70,7 +73,6 @@ class Person:
 
     # askeleen sisäiset liput
     moved: bool = False                      # pakotettu siirtymä tehty tällä askeleella
-    hours_used: bool = False                 # tuntivalinta luetaan tällä askeleella (ks. hours_carried_over)
 
     # tilahistoria (ei tilavektorissa; viittaus ympäristön Infostate_v12-olioon)
     hist: Optional[PersonHistory] = None
