@@ -698,6 +698,8 @@ class UnemploymentEnv_v12(gym.Env):
         self.mort_intensity = self.rates.get_mort_rate_v12(self.year) #get_mort_rate()
         self.student_inrate,self.student_outrate = self.rates.get_student_rate_v12() # myös armeijassa olevat tässä
         self.outsider_inrate,self.outsider_outrate = self.rates.get_outsider_rate_v12(self.max_retirementage,R70=self.retage70)
+        # parisuhteessa olevien osuus iän mukaan: miesten naimaton/parisuhde-kertoimen normitus (comp_time_to_outsider)
+        self.partnered_share = self.rates.get_partnered_share_by_age_v12()
         self.divorce_rate = self.rates.get_divorce_rate()
         self.marriage_rate, self.marriage_matrix, self.spouse_draw = self.rates.get_marriage_rate_v12(prefnoise_beta=self.marriage_prefnoise_beta,prefnoise_std=self.preferencenoise_men_ini_std)
         # koulutusryhmien painot ja puolisokandidaatin ryhmä taustan mukaan; ilman muuttoliikettä kaikilla samat
@@ -989,10 +991,14 @@ class UnemploymentEnv_v12(gym.Env):
         '''
 
         if group<3:
+            # naimattomat miehet siirtyvät työvoiman ulkopuolelle 3 kertaa useammin kuin parisuhteessa olevat.
+            # Kertoimet normitetaan iän parisuhdeosuudella s niin, että miesten keskimääräinen intensiteetti vastaa
+            # outsider_inrate:a: (1-s)*1.5/(1.5-s) + s*0.5/(1.5-s) = 1
+            s = self.partnered_share[min(max(int(age),0),len(self.partnered_share)-1)]
             if puoliso:
-                scale = 0.5
+                scale = 0.5/(1.5-s)
             else:
-                scale = 1.5
+                scale = 1.5/(1.5-s)
         else:
             scale = 1.0
 
@@ -3520,18 +3526,18 @@ class UnemploymentEnv_v12(gym.Env):
                 if children_under3>0:
                     self.move_to_kht(p, age)
                 else:
-                    if age < self.min_retirementage - 1.0: 
+                    if age < self.min_retirementage: 
                         self.move_to_unemp(p, age, has_spouse)
                     else:
                         self.move_to_retirement(p, age, p.unemp_after_ra, all_acc=True, scale_acc=True, has_spouse=has_spouse, early=True)
             elif action == 2: #
-                if age < self.min_retirementage - 1.0: 
+                if age < self.min_retirementage: 
                     p.pinkslip = True  # ei karenssia
                     self.move_to_unemp(p, age, has_spouse)
                 else:
                     self.move_to_retirement(p, age, p.unemp_after_ra, all_acc=True, scale_acc=True, has_spouse=has_spouse, early=True)
             elif action in (4,5): #
-                if age < self.min_retirementage - 1.0:
+                if age < self.min_retirementage:
                     self.move_to_parttime(p, age)
                 else:
                     self.move_to_retirement(p, age, p.unemp_after_ra, all_acc=True, scale_acc=True, has_spouse=has_spouse, early=True)
@@ -4424,6 +4430,13 @@ class UnemploymentEnv_v12(gym.Env):
         terminated = bool(age >= self.max_age)
         truncated = False
         done = terminated or truncated
+
+        # Opiskelusta poistuneelle arvotaan aika opiskelijaksi siirtymiseen (sisäänvirtaintensiteetti) kaikilla
+        # poistumisreiteillä (työvoiman ulkopuolelle, sairaus, vanhempainvapaa, tk, ulkomaille). Muuten opiskelun
+        # ajastin jää opiskelusta poistumisen ajastimeksi ja palauttaa opiskelijaksi pian (ks. stay_student).
+        for p in (m,s):
+            if p.old_empstate == 12 and p.empstate not in {12,15}:
+                p.until_student = self.comp_time_to_study(0,old_age,p.g)
 
         # UPDATE parameters
         until_birth,m.life_left,s.life_left,m.until_disab,s.until_disab,m.until_student,s.until_student,m.until_outsider,s.until_outsider = \

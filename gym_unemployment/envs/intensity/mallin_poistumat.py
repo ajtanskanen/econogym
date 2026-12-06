@@ -1,0 +1,86 @@
+'''
+Opiskelijoiden muut poistumat mallissa (v12) simulointituloksista.
+
+Excel-mallin (armyopiskelija v2) opiskelijoiden ulosvirta on kaikki opiskelusta poistuminen havaitun osuuden
+muutoksesta. Mallissa osa opiskelijoista poistuu muiden mekanismien kautta kuin opiskelijoiden ulosvirta-
+intensiteetin: työvoiman ulkopuolelle, vanhempainvapaalle (isät 90 %), sairauspäivärahalle (sairastuminen),
+työkyvyttömyyseläkkeelle, ulkomaille sekä 10 vuoden opiskelurajan takia. Nämä mitataan simuloinnista, ja
+intensiteetit_v12.py vähentää ne opiskelijoiden ulosvirrasta (Excelin vanhempainvapaa + outsider + tk -vähennyksen
+sijaan), jolloin mallin kokonaispoistuma vastaa havaittua.
+
+Käyttö: python mallin_poistumat.py tulokset [vuosi]
+  esim. python mallin_poistumat.py ~/Github/fitting/v12/results/results_2025_combined 2025
+Kirjoittaa välilehden "mallin_poistumat" tiedostoon intensiteettidata.xlsx.
+'''
+import os
+import sys
+
+import numpy as np
+import openpyxl
+import pandas as pd
+
+DATAFILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'intensiteettidata.xlsx')
+MIN_AGE, MAX_AGE = 18, 70
+STUDENT = 12
+TAVALLISET = (0, 1, 10, 13)          # opiskelijoiden ulosvirran kohdetilat (stay_student)
+EI_POISTUMAA = (15,)                 # kuolema ei ole poistumaa (osuudet elossa olevista)
+OPISKELURAJA = 10.0                  # stay_student: opiskelu enintään 10 vuotta (p.tis < 10)
+IKKUNA = 2                           # tasoitus: +-2 ikävuotta altistuksella painotettuna
+
+
+def arvioi(popempstate: np.ndarray, group: np.ndarray, timestep: float = 0.25) -> pd.DataFrame:
+    '''
+    Opiskelijoiden muiden poistumien vuosittainen todennäköisyys iän ja sukupuolen mukaan.
+    popempstate: (aika, henkilöt) episodestatsin tilat; group: henkilön ryhmä (0-2 miehet, 3-5 naiset).
+    '''
+    S = np.asarray(popempstate)
+    T = S.shape[0]
+    ika = MIN_AGE + np.arange(T) * timestep
+    kesto = np.zeros(S.shape)
+    for t in range(1, T):
+        kesto[t] = np.where(S[t] == STUDENT, np.where(S[t - 1] == STUDENT, kesto[t - 1] + timestep, timestep), 0.0)
+    cur, nxt = S[:-1], S[1:]
+    opisk = cur == STUDENT
+    poistuu = opisk & (nxt != STUDENT) & ~np.isin(nxt, EI_POISTUMAA)
+    muu = poistuu & (~np.isin(nxt, TAVALLISET) | (kesto[:-1] >= OPISKELURAJA - 1e-9))
+    ikavuosi = np.floor(ika[:-1] + 1e-9).astype(int)
+    tulos = {'ikä': np.arange(MIN_AGE, MAX_AGE + 1)}
+    for nimi, gs in (('miehet', (0, 1, 2)), ('naiset', (3, 4, 5))):
+        sel = np.isin(group, gs)
+        alt = np.array([np.sum(opisk[ikavuosi == a][:, sel]) for a in tulos['ikä']], float)
+        lkm = np.array([np.sum(muu[ikavuosi == a][:, sel]) for a in tulos['ikä']], float)
+        h = np.zeros(len(alt))
+        for i in range(len(alt)):
+            lo, hi = max(0, i - IKKUNA), min(len(alt), i + IKKUNA + 1)
+            if i == 0:
+                lo, hi = 0, 1  # 18-vuotiailla omat poistumat (eri mekanismi kuin myöhemmin)
+            q = np.sum(lkm[lo:hi]) / max(np.sum(alt[lo:hi]), 1.0)  # neljännesvuoden todennäköisyys
+            h[i] = 1 - (1 - q) ** (1 / timestep)
+        tulos[nimi] = h
+        tulos[nimi + '_altistus'] = alt * timestep  # opiskelijavuosia
+    return pd.DataFrame(tulos)
+
+
+def tallenna(df: pd.DataFrame, lahde: str, datafile: str = DATAFILE) -> None:
+    wb = openpyxl.load_workbook(datafile)
+    if 'mallin_poistumat' in wb.sheetnames:
+        del wb['mallin_poistumat']
+    ws = wb.create_sheet('mallin_poistumat', 2)
+    ws.append(list(df.columns) + ['', 'lähde'])
+    for k, rivi in enumerate(df.itertuples(index=False)):
+        ws.append([float(v) for v in rivi] + (['', lahde] if k == 0 else []))
+    wb.save(datafile)
+
+
+if __name__ == '__main__':
+    from lifecycle_rl import Lifecycle
+    tulokset = sys.argv[1]
+    vuosi = int(sys.argv[2]) if len(sys.argv) > 2 else 2025
+    cc = Lifecycle(env='unemployment-v12', mortality=True, perustulo=False, include_putki=True, library=3, year=vuosi,
+                   include_ove=True, unemp_limit_reemp=True, silent=True, save_pop=True,
+                   include_immigration=True, include_emigration=True)
+    cc.load_sim(tulokset)
+    e = cc.episodestats
+    df = arvioi(e.popempstate, np.asarray(e.infostats_group).reshape(-1), cc.timestep)
+    tallenna(df, f'{os.path.abspath(tulokset)} ({e.popempstate.shape[1]} henkeä)')
+    print(df[['ikä', 'miehet', 'naiset', 'miehet_altistus', 'naiset_altistus']].round(3).to_string(index=False))
