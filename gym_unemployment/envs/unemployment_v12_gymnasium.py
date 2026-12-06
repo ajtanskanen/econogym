@@ -759,7 +759,7 @@ class UnemploymentEnv_v12(gym.Env):
             npv_jgamma[k+1] = npv_jgamma[k] + k*self.gamma**k
 
         # log_utility palauttaa (log(tulo)+kappa)/10, joten indeksin vaikutus hyötyyn per askel on log(elakeindeksi)/10
-        self.terminal_index_shift = math.log(self.elakeindeksi)/10.0
+        self.terminal_index_shift = math.log(self.elakeindeksi)/50.0
 
         if self.plotdebug:
             print('npv_pension:',npv_pension)
@@ -1900,12 +1900,16 @@ class UnemploymentEnv_v12(gym.Env):
             p.paid_wage=0
 
 
-    def move_to_student(self, p: Person, age: float) -> None:
+    def move_to_student(self, p: Person, age: float, has_spouse: bool = False) -> None:
         '''
         Siirtymä opiskelijaksi
         Tässä ei muuttujien päivityksiä, koska se tehdään jo muualla!
+        Työvoiman ulkopuolelta (11) tulevalle arvotaan uusi aika ulkopuolelle siirtymiseen: ulkopuolella
+        ajastin on aika ulkopuolelta poistumiseen, eikä sen umpeutuminen saa siirtää opiskelijaa takaisin ulkopuolelle.
         Päivittää henkilön p paikallaan.
         '''
+        if p.empstate == 11:
+            p.until_outsider = self.comp_time_to_outsider(12,age,p.g,has_spouse,prefnoise=p.prefnoise) # state 12 is not 11
         p.basis_wage=0
         p.empstate = 12
         p.tis = self.timestep
@@ -4336,8 +4340,8 @@ class UnemploymentEnv_v12(gym.Env):
                     m.moved = True
                 elif m.until_disab <= 0 and m.empstate not in {3,14,15,16}:
                     emp_action=11 # disability
-                elif m.until_student <= 0.0 and m.empstate in {0,1,4,10,13} and age<self.min_retirementage and not m.moved: # opiskelu sisään, not in {2,3,5,6,7,8,9,11,12,15}:
-                    self.move_to_student(m, age)
+                elif m.until_student <= 0.0 and m.empstate in {0,1,4,10,11,13} and age<self.min_retirementage and not m.moved: # opiskelu sisään, myös työvoiman ulkopuolelta; not in {2,3,5,6,7,8,9,12,14,15,16}
+                    self.move_to_student(m, age, puoliso)
                     m.wage_reduction = self.update_wage_reduction(m.empstate,m.wage_reduction,m.pinkslip,m.tis,m.g,age)
                     m.moved = True
                 elif m.until_outsider <= 0.0 and m.empstate in {0,1,4,10,12,13} and age<self.max_retirementage and not m.moved: # not in {2,3,5,6,7,8,9,11,15}, outsider sisään
@@ -4356,8 +4360,8 @@ class UnemploymentEnv_v12(gym.Env):
                     s.moved = True
                 elif s.until_disab <= 0 and s.empstate not in {3,14,15,16}:
                     spou_action=11 # disability
-                elif s.until_student <= 0.0 and s.empstate in {0,1,4,10,13} and age<self.min_retirementage and not s.moved: # opiskelu sisään, not in {2,3,5,6,7,8,9,11,12,15}:
-                    self.move_to_student(s, age)
+                elif s.until_student <= 0.0 and s.empstate in {0,1,4,10,11,13} and age<self.min_retirementage and not s.moved: # opiskelu sisään, myös työvoiman ulkopuolelta; not in {2,3,5,6,7,8,9,12,14,15,16}
+                    self.move_to_student(s, age, puoliso)
                     s.wage_reduction = self.update_wage_reduction(s.empstate,s.wage_reduction,s.pinkslip,s.tis,s.g,age)
                     s.moved = True
                 elif s.until_outsider <= 0.0 and s.empstate in {0,1,4,10,12,13} and age<self.max_retirementage and not s.moved: # outsider sisään, not in {2,3,5,6,7,8,9,11,12,15}:
@@ -4719,7 +4723,7 @@ class UnemploymentEnv_v12(gym.Env):
         Hyötyfunktion parametrit: työn haitat (kappa) sukupuolittain, palkka-alennusten nopeudet ja tilojen kappa-termit.
         '''
         self.workfactor_m = 1.25 # 45
-        self.workfactor_w = 0.95 # 23
+        self.workfactor_w = 0.93 # 23
 
         self.max_reduction_sigma = 0.60
 
@@ -4760,7 +4764,7 @@ class UnemploymentEnv_v12(gym.Env):
 
         self.men_kappa_hoitovapaa = 0.060 # hyöty henkilölle hoitovapaalla olosta
         self.men_kappa_under_3y = 0.000
-        self.men_kappa_under_3y_single = 0.1040
+        self.men_kappa_under_3y_single = 0.0840
         self.men_kappa_under_7y = 0.000
         self.men_kappa_under_7y_single = 0.050
         self.men_kappa_ve = 0.0
@@ -4769,9 +4773,9 @@ class UnemploymentEnv_v12(gym.Env):
         self.men_kappa_pinkslip_young_tmtuki = -0.150 # kuvaa sitä, että toimeentulotuessa huomioidaan varat (joita ei ole mallissa)
         self.men_kappa_pinkslip_middle = -0.150
         self.men_kappa_pinkslip_elderly = -0.100
-        self.men_kappa_pinkslip_putki = -0.400
-        self.men_kappa_param =  self.workfactor_m * np.array([-0.270, -0.320, -0.390, -0.530, -0.650, -1.000 ]) # np.array([-0.410, -0.450, -0.470, -0.500, -0.590, -1.650 ]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
-        self.men_kappa_breadwinner = 1.0 * self.men_kappa_param
+        self.men_kappa_pinkslip_putki = -0.600
+        self.men_kappa_param =  self.workfactor_m * np.array([-0.270, -0.320, -0.400, -0.550, -0.650, -1.000 ]) # np.array([-0.410, -0.450, -0.470, -0.500, -0.590, -1.650 ]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
+        self.men_kappa_breadwinner = 0.90 * self.men_kappa_param
         self.men_student_kappa_param = np.array([0.0, 0.0, 0.0, -100.0, -100.0, -100.0]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
 
         # naisten utiliteetti-parametrit
@@ -4784,9 +4788,9 @@ class UnemploymentEnv_v12(gym.Env):
             self.women_mu_scale_kokoaika_after = self.workfactor_w * 0.030  # how much penalty is associated with work increase with age after mu_age
             self.women_mu_age  =  self.min_retirementage - 10.0 
 
-        self.women_kappa_hoitovapaa = 0.060
-        self.women_kappa_under_3y = 0.060
-        self.women_kappa_under_3y_single = 0.200
+        self.women_kappa_hoitovapaa = 0.040
+        self.women_kappa_under_3y = 0.040
+        self.women_kappa_under_3y_single = 0.100
         self.women_kappa_under_7y = 0.020
         self.women_kappa_under_7y_single = 0.200
         self.women_kappa_ve = 0.0
@@ -4795,9 +4799,9 @@ class UnemploymentEnv_v12(gym.Env):
         self.women_kappa_pinkslip_young_tmtuki = -0.100 # kuvaa sitä, että toimeentulotuessa huomioidaan varat (joita ei ole mallissa)
         self.women_kappa_pinkslip_middle = -0.100
         self.women_kappa_pinkslip_elderly = -0.050
-        self.women_kappa_pinkslip_putki = -0.300
-        self.women_kappa_param = self.workfactor_w * np.array([-0.270, -0.310, -0.370, -0.530, -0.650, -1.000]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
-        self.women_kappa_breadwinner = 1.0 * self.women_kappa_param
+        self.women_kappa_pinkslip_putki = -0.700
+        self.women_kappa_param = self.workfactor_w * np.array([-0.270, -0.310, -0.350, -0.540, -0.660, -1.000]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
+        self.women_kappa_breadwinner = 0.95 * self.women_kappa_param
         self.women_student_kappa_param = np.array([0.0, 0.0, 0.0, -100.0, -100.0, -100.0]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
 
         self.both_kappa_hoitovapaa = -1.0 # penalty, joka estää molempia menemästä hoitovapaalle yhtävaikaa
@@ -5062,7 +5066,7 @@ class UnemploymentEnv_v12(gym.Env):
         if income<1 and debug:
             print(f'inf: state {employment_state} spouse {spouse} sp_state {spouse_empstate} netto {income}')
 
-        return u/10.0,equ # tulot ovat vuositasolla, skaalataan hyöty välille 0,1
+        return u/50.0,equ # tulot ovat vuositasolla, skaalataan hyöty välille 0,1
 
 
     def CRRA(self,net: float):
