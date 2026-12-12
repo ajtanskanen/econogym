@@ -17,12 +17,21 @@ Poikkileikkauksen osuuksien muutos iän mukaan tulkitaan kohortin muutokseksi (v
 osuuden kasvu on sisäänvirtaa ja lasku ulosvirtaa. Lisäksi kumpaankin suuntaan lisätään peruslisävirta, ja
 ulosvirrasta vähennetään muihin tiloihin (tk, vanhempainvapaa, työvoiman ulkopuoli) suoraan siirtyvät.
 
-Opiskelijat (oletus, mallin_poistumat ja sovita_poistuma, 6.12.2026):
+Opiskelijat (oletus, mallin_poistumat, 10.12.2026):
+  - intensiteetit lasketaan koulutusryhmittäin (rates.group_weights: 0 perus/toinen aste, 1 ISCED 4-6,
+    2 ISCED 7-8) työkirjan miehet 2025 välilehden "armyopiskelija v3" ryhmätavoitteista: varusmiehet jakautuvat
+    ryhmille väestöosuuksien mukaan, siviiliopiskelijoista RYHMAJAKO (0,4 ja 0,6) ryhmille 1 ja 2 enintään
+    RYHMAKATTO (0,9) ryhmän väestöstä, loput ryhmään 0. Sisäänvirran pohja jaetaan ryhmille ei-opiskelijoiden
+    osuuksien mukaan. Sama sääntö naisille (naisten työkirjassa ei ole v3-välilehteä).
   - ulosvirrasta vähennetään mallin mitatut muut poistumat (välilehti mallin_poistumat, mallin_poistumat.py)
-    kilpailevana riskinä Excelin vähennyksen sijaan
-  - kokonaispoistuma sovitetaan neljännesvuosittaisella kohorttiketjulla niin, että osuuden keskiarvo kunkin
-    ikävuoden aikana vastaa havaittua; 18-vuotiaiden siirtymät tapahtuvat 18-vuotiaana ja lähtöosuus 18,0-vuotiaana
-    ('opiskelija 18.0 lisäys', rates.get_student_shift18_v12) sovitetaan samalla
+    kilpailevana riskinä Excelin vähennyksen sijaan; muuta sovitusta ulosvirtaan ei tehdä
+  - kevään valmistumiset (ikä noin 18,4-19,4) osuvat datan ikävuosien 18 ja 19 rajalle, joten kuten mallissa
+    (rates.scale_rates, student=True, split18) 18-vuotiaiden siirtymistä osuus JAKO18 tapahtuu ikävuonna 18 ja loput
+    ikävuonna 19. Ryhmän opiskelijaosuus 18,0-vuotiaana ('opiskelija 18.0 osuus ryhmä',
+    rates.get_student_share18_v12) sovitetaan neljännesvuosittaisella kohorttiketjulla niin, että osuuden keskiarvo
+    ikävuonna 18 vastaa ryhmän tavoitetta
+  - työvoiman ulkopuolisten ulosvirrasta vähennetään vastaavasti mallin mitatut muut poistumat (sarakkeet
+    {sukupuoli}_outsider) kilpailevana riskinä tk- ja vanhempainvapaavähennyksen sijaan
   - mallin_poistumat mitataan simuloinnista, joten intensiteetit päivitetään iteroiden: simuloi, mittaa
     (mallin_poistumat.py), laske intensiteetit uudelleen
 
@@ -52,15 +61,18 @@ FLOW_MAX_AGE = 67                    # outsider-/opiskelijamallin virtasarakkeet
 TK_MIN = 0.0003                      # tkmalli3!F: alkavuuden alaraja (osuutena)
 OUTSIDER_LISAVIRTA = 0.2             # outsidermalli!S: peruslisävirta ulos (enintään)
 OUTSIDER_TYHJA = 1e-6                # outsidermalli!S: tätä pienempi osuus -> lisävirta 1
-SOVITUS_LAMBDA = 0.02                # opiskelijoiden poistuman sovitus: tasoituksen paino (logit-asteikko)
-SOVITUS_EXCEL = 0.3                  # ... ja Excelin poistumaan pitävän termin suhteellinen paino
+RYHMAJAKO = (0.4, 0.6)               # armyopiskelija v3: siviiliopiskelijoista ryhmille 1 ja 2
+RYHMAKATTO = 0.9                     # armyopiskelija v3: ryhmän opiskelijaosuus enintään
+RYHMA_SISAAN_MAX = 0.5               # ryhmän peruslisävirran sisäänvirta enintään (pieni pohja, osuus lähellä kattoa)
+RYHMA_ULOS_MAX = 0.95                # ryhmän kokonaispoistuma enintään vuodessa
+RYHMA_OSUUS_MIN = 0.005              # tätä pienemmällä ryhmän osuudella ulosvirta = sukupuolen ulosvirta
+JAKO18 = 0.5                         # osuus 18-vuotiaiden siirtymistä ikävuonna 18 (rates.Rates.STUDENT_SPLIT18)
 
 
 # muut-csv:n sarakkeet (get_muut) -> intensiteettidata.xlsx:n sarakkeet
 MUUT_SARAKKEET = {'kht_osuus': 'vv_ulkopuolella', 'vv_osuus': 'vv_tyovoimassa', 'sv_osuus': 'sv_tyovoimassa'}
 SUKUPUOLI_PAATE = {'miehet': 'm', 'naiset': 'n'}
-RATES_LOHKOT = ((('opiskelija in', 'opiskelija out'), ('_in', '_out')),
-                (('outsider in', 'outsider out'), ('_in', '_out')),
+RATES_LOHKOT = ((('outsider in', 'outsider out'), ('_in', '_out')),
                 (('tk in',), ('_in',)),
                 (('syntyneet in',), ('_in',)))
 
@@ -92,27 +104,25 @@ def paivita_muut_data(vuosi: int, csvfile: str, datafile: str = DATAFILE) -> Non
 
 class Intensiteetit:
     def __init__(self, datafile: str = DATAFILE, ulkopuoliset_opiskelijoiksi: bool = True,
-                 mallin_poistumat: bool = True, sovita_poistuma: bool = True):
+                 mallin_poistumat: bool = True):
         '''
         ulkopuoliset_opiskelijoiksi: opiskelijaksi siirtyvien pohjaan kuuluvat myös työvoiman ulkopuoliset
         (v12, työkirjat 2025). False = vuosien 2018-2024 ja 2026 työkirjojen tapa (vain muut kuin ulkopuoliset).
-        mallin_poistumat: opiskelijoiden ulosvirrasta vähennetään mallin muut poistumat (välilehti mallin_poistumat,
-        mallin_poistumat.py) Excelin vanhempainvapaa + outsider + tk -vähennyksen sijaan, jolloin mallin
-        kokonaispoistuma vastaa havaittua. False = Excelin tapa.
-        sovita_poistuma: opiskelijoiden kokonaispoistuma sovitetaan neljännesvuosittaisella kohorttiketjulla niin,
-        että osuuden keskiarvo kunkin ikävuoden aikana vastaa havaittua (sovita_poistuma). Excelin poistuma
-        1-F(a+1)/F(a) vertaa ikävuosien keskiarvoja, mutta mallissa kohortti pienenee ikävuoden aikana, jolloin
-        osuus jää 19-21-vuotiailla liian suureksi. Vain kun mallin_poistumat; False = Excelin poistuma.
+        mallin_poistumat: opiskelijoiden ja työvoiman ulkopuolisten ulosvirrasta vähennetään mallin muut poistumat
+        (välilehti mallin_poistumat, mallin_poistumat.py) kilpailevana riskinä Excelin tk-, vanhempainvapaa- ja
+        outsider-vähennyksen sijaan, jolloin mallin kokonaispoistuma vastaa havaittua. False = Excelin tapa.
         '''
-        self.sovita = sovita_poistuma and mallin_poistumat
         self.datafile = datafile
         self.ulkopuoliset_opiskelijoiksi = ulkopuoliset_opiskelijoiksi
         self.parametrit = pd.read_excel(datafile, sheet_name='parametrit')
         self.muut_poistumat = None
+        self.outsider_poistumat = {}
         if mallin_poistumat:
             mp = pd.read_excel(datafile, sheet_name='mallin_poistumat')
             assert list(mp['ikä']) == list(range(MIN_AGE, MAX_AGE + 1))
             self.muut_poistumat = {s: mp[s].to_numpy(float) for s in ('miehet', 'naiset')}
+            self.outsider_poistumat = {s: mp[f'{s}_outsider'].to_numpy(float) for s in ('miehet', 'naiset')
+                                       if f'{s}_outsider' in mp}
 
     def lue(self, vuosi: int, sukupuoli: str) -> pd.DataFrame:
         df = pd.read_excel(self.datafile, sheet_name=f'{vuosi} {sukupuoli}')
@@ -124,6 +134,12 @@ class Intensiteetit:
         rivi = p[(p['vuosi'] == vuosi) & (p['sukupuoli'] == sukupuoli)]
         assert len(rivi) == 1, (vuosi, sukupuoli)
         return float(rivi[nimi].iloc[0])
+
+    @staticmethod
+    def ryhmapainot(vuosi: int) -> np.ndarray:
+        '''Koulutusryhmien väestöosuudet (miehet, naiset) x 3 kuten mallissa (rates.Rates.group_weights).'''
+        from gym_unemployment.envs.rates import Rates
+        return np.array(Rates(year=vuosi, silent=True).group_weights, dtype=float)
 
     @staticmethod
     def osuudet(df: pd.DataFrame) -> dict:
@@ -185,11 +201,13 @@ class Intensiteetit:
         return F
 
     @staticmethod
-    def outsidermalli(o: dict, opisk: np.ndarray, tk: np.ndarray, vanhvapaa: np.ndarray):
+    def outsidermalli(o: dict, opisk: np.ndarray, tk: np.ndarray, vanhvapaa: np.ndarray,
+                      muu_poistuma: np.ndarray = None):
         '''
         Työvoiman ulkopuoliset (ilman kotihoidontukea). Osuuden kasvu on sisäänvirtaa muista ja opiskelijoista,
         lasku ulosvirtaa. Lisäksi peruslisävirta (enintään 0,2) molempiin suuntiin; ulosvirrasta vähennetään
-        tk:lle ja vanhempainvapaalle siirtyvät. Palauttaa (sisään, ulos).
+        tk:lle ja vanhempainvapaalle siirtyvät (Excel) tai mallin mitatut muut poistumat (muu_poistuma,
+        kilpailevana riskinä, mallin_poistumat.py). Palauttaa (sisään, ulos).
         '''
         n = N_AGES
         G = np.maximum(0.0, o['muut_ulkopuolella'] - o['kht'])
@@ -204,7 +222,10 @@ class Intensiteetit:
             T = S * G / L
         Q = np.zeros(n)
         Q[:kf] = vanhvapaa[:kf]
-        ulos = np.maximum(Nu + S - tk - Q, 0.0)
+        if muu_poistuma is None:
+            ulos = np.maximum(Nu + S - tk - Q, 0.0)
+        else:
+            ulos = Intensiteetit.ulosvirta(Nu + S, muu_poistuma)
         sisaan = T + Os
         return sisaan, ulos
 
@@ -248,70 +269,91 @@ class Intensiteetit:
         return np.clip(ulos, 0.0, 1.0)
 
     @staticmethod
-    def alkuosuuden_lisays(F18: float, poistuma: float, sisaan: float, pohja: float, timestep: float = 0.25) -> float:
+    def jaa18(p: np.ndarray, jako: float = JAKO18) -> np.ndarray:
         '''
-        Opiskelijoiden osuuden lisäys 18-vuotiaiden lähtötilaan (ikä 18,0), kun 18-vuotiaiden siirtymät tapahtuvat
-        18-vuotiaana: lähtöosuus F0 valitaan niin, että osuuden keskiarvo ikävuoden 18 aikana (neljännesvuosittain)
-        on havaittu F18. poistuma: kokonaispoistuma vuodessa, sisaan: sisäänvirta vuodessa pohjasta, pohja: osuus.
+        Vuosittaiset todennäköisyydet mallin ajoitukseen (rates.scale_rates, student=True, split18): ikävuonna 18
+        1-(1-p18)^jako, ikävuonna 19 1-(1-p18)^(1-jako)(1-p19), muut ennallaan.
         '''
-        n = int(round(1 / timestep))
-        e = 1 - (1 - poistuma) ** timestep
-        i = (1 - (1 - sisaan) ** timestep) * pohja
-        a, b, sa, sb = 1.0, 0.0, 0.0, 0.0   # F_k = a*F0 + b
-        for _ in range(n):
-            sa, sb = sa + a, sb + b
-            a, b = a * (1 - e), b * (1 - e) + i
-        F0 = (n * F18 - sb) / sa
-        return float(F0 - F18)
+        q = 1 - np.clip(np.array(p, dtype=float), 0.0, 1.0)
+        out = 1 - q
+        out[0] = 1 - q[0] ** jako
+        out[1] = 1 - q[0] ** (1 - jako) * q[1]
+        return out
 
-    @staticmethod
-    def kohorttipolku(S0: float, poistuma: np.ndarray, sisaan: np.ndarray, pohja: np.ndarray,
+    @classmethod
+    def kohorttipolku(cls, S0: float, ulos: np.ndarray, muu: np.ndarray, sisaan: np.ndarray, pohja: np.ndarray,
                       timestep: float = 0.25) -> np.ndarray:
         '''
-        Opiskelijaosuuden keskiarvo kunkin ikävuoden aikana, kun osuus 18,0-vuotiaana on S0 ja vuosittaiset
-        kokonaispoistuma ja sisäänvirta (pohjasta, osuus pohja) toteutuvat neljännesvuosittain.
+        Opiskelijaosuuden keskiarvo kunkin ikävuoden aikana, kun osuus 18,0-vuotiaana on S0, opiskelusta poistutaan
+        ulosvirtana (ulos) ja muihin tiloihin (muu, kilpaileva riski) ja sisään tullaan pohjasta (osuus pohja).
+        Vuosittaiset todennäköisyydet toteutuvat neljännesvuosittain; ulos- ja sisäänvirta mallin 18/19-ajoituksella
+        (jaa18).
         '''
         n = int(round(1 / timestep))
+        poistuma = 1 - (1 - cls.jaa18(ulos)) * (1 - np.asarray(muu, dtype=float))
+        sis = cls.jaa18(sisaan)
         S, ka = S0, np.zeros(len(poistuma))
         for a in range(len(poistuma)):
             e = 1 - (1 - poistuma[a]) ** timestep
-            i = (1 - (1 - sisaan[a]) ** timestep) * pohja[a]
+            i = (1 - (1 - sis[a]) ** timestep) * pohja[a]
             for _ in range(n):
                 ka[a] += S / n
                 S = S * (1 - e) + i
         return ka
 
+    @staticmethod
+    def ryhmaosuudet(o: dict, w: np.ndarray) -> np.ndarray:
+        '''
+        armyopiskelija v3: opiskelijoiden ja varusmiesten osuus kunkin koulutusryhmän väestöstä (3 x ikä).
+        w: sukupuolen ryhmäosuudet (rates.group_weights). Varusmiehet jakautuvat väestöosuuksien mukaan,
+        siviiliopiskelijoista RYHMAJAKO ryhmille 1 ja 2 (enintään RYHMAKATTO ryhmästä), loput ryhmään 0.
+        '''
+        D, E = o['opiskelijat'], o['varusmiehet']
+        S = np.zeros((3, len(D)))
+        for g, jako in ((1, RYHMAJAKO[0]), (2, RYHMAJAKO[1])):
+            S[g] = np.minimum(RYHMAKATTO * w[g], w[g] * E + np.minimum(jako * D, jako * D / (w[1] + w[2])))
+        S[0] = np.maximum(D + E - S[1] - S[2], 0.0)
+        return S / np.asarray(w)[:, None]
+
+    @staticmethod
+    def opiskelijavirrat(F: np.ndarray, I: np.ndarray, lisavirta: np.ndarray, muu_poistuma: np.ndarray,
+                         ulos_oletus: np.ndarray = None):
+        '''
+        Ryhmän opiskelijoiden sisään- ja ulosvirta osuudesta F ja sisäänvirran pohjasta I (armyopiskelija v2
+        -logiikka ilman Excelin vähennyksiä): osuuden lasku on poistumaa, kasvu sisäänvirtaa; peruslisävirta
+        molempiin suuntiin, kuitenkin niin, että sen sisäänvirta on enintään RYHMA_SISAAN_MAX; kokonaispoistuma
+        enintään RYHMA_ULOS_MAX; mallin muut poistumat vähennetään kilpailevana riskinä. Kun ryhmän osuus on alle
+        RYHMA_OSUUS_MIN, ulosvirta on ulos_oletus (sukupuolen ulosvirta). Palauttaa (sisään, ulos).
+        '''
+        kf = FLOW_MAX_AGE - MIN_AGE + 1
+        F = np.maximum(F, 0.0)
+        K = np.append(F[1:], 0.0) - F
+        T = np.zeros(len(F))
+        T[:kf] = np.nan_to_num(lisavirta[:kf])
+        with np.errstate(divide='ignore', invalid='ignore'):
+            T = np.where(F > 0, np.minimum(T, RYHMA_SISAAN_MAX * I / F), T)
+            M = np.minimum(1.0, np.where(K < 0, -K / F, 0.0))
+            N = np.where(K > 0, K / I, 0.0)
+            U = np.where((T > 0) & (I > 0), T * F / I, 0.0)
+        N[kf:] = 0.0
+        ulos = Intensiteetit.ulosvirta(np.minimum(np.nan_to_num(M) + T, RYHMA_ULOS_MAX), muu_poistuma)
+        if ulos_oletus is not None:
+            ulos = np.where(F < RYHMA_OSUUS_MIN, ulos_oletus, ulos)
+        return np.nan_to_num(U + N), ulos
+
     @classmethod
-    def sovita_poistuma(cls, F: np.ndarray, poistuma0: np.ndarray, sisaan: np.ndarray, pohja: np.ndarray,
-                        lisays0: float) -> tuple:
+    def sovita_lisays18(cls, F: np.ndarray, ulos: np.ndarray, muu: np.ndarray, sisaan: np.ndarray,
+                        pohja: np.ndarray) -> float:
         '''
-        Kokonaispoistuma iän mukaan (ikä 18-67) ja lähtöosuuden lisäys 18,0-vuotiaana, joilla kohorttipolun
-        ikävuosikeskiarvot vastaavat havaittuja osuuksia F. Säännöllistetty pienimmän neliösumman sovitus
-        logit-asteikolla: suhteellinen virhe + tasoitus (vierekkäisten ikien ero) + etäisyys Excelin poistumasta
-        poistuma0. Pelkkä ikävuosittainen ratkaisu värähtelee (0 ja 0,5 vuorotellen), joten säännöllistys tarvitaan.
+        Opiskelijaosuuden lisäys 18,0-vuotiaana, jolla kohorttipolun keskiarvo ikävuonna 18 vastaa havaittua F[0]
+        (ulos- ja sisäänvirta sekä muut poistumat annettuina).
         '''
-        from scipy.optimize import least_squares
-        A = FLOW_MAX_AGE - MIN_AGE + 1
-        F, P, sis = F[:A], pohja[:A], sisaan[:A]
-        E0 = np.clip(poistuma0[:A], 1e-3, 0.99)
-        x0 = np.log(E0 / (1 - E0))
-        paino = np.where(F > 1e-4, 1.0, 0.0)
-
-        def jaannos(z):
-            x, S0 = z[:-1], F[0] + z[-1]
-            e = 1 / (1 + np.exp(-x))
-            ka = cls.kohorttipolku(S0, e, sis, P)
-            with np.errstate(divide='ignore', invalid='ignore'):
-                virhe = np.where(paino > 0, (ka - F) / np.maximum(F, 1e-4), 0.0)
-            return np.concatenate([virhe, SOVITUS_LAMBDA * np.diff(x), SOVITUS_LAMBDA * SOVITUS_EXCEL * (x - x0)])
-
-        z0 = np.append(x0, lisays0)
-        ala = np.append(np.full(A, -np.inf), -F[0])
-        yla = np.append(np.full(A, np.inf), 1 - F[0])
-        sol = least_squares(jaannos, z0, bounds=(ala, yla))
-        e = poistuma0.copy()
-        e[:A] = 1 / (1 + np.exp(-sol.x[:-1]))
-        return e, float(sol.x[-1])
+        from scipy.optimize import brentq
+        ero = lambda d: cls.kohorttipolku(F[0] + d, ulos, muu, sisaan, pohja)[0] - F[0]
+        a, b = -F[0], 1.0 - F[0]
+        if ero(a) * ero(b) > 0:  # tavoitetta ei saavuteta: lähin raja
+            return a if abs(ero(a)) < abs(ero(b)) else b
+        return float(brentq(ero, a, b))
 
     def laske(self, vuosi: int, sukupuoli: str) -> dict:
         '''Intensiteetit-välilehti: vuosittaiset intensiteetit ikävuosille 18-70.'''
@@ -324,15 +366,27 @@ class Intensiteetit:
         else:
             vanhvapaa = synt
         opisk = o['opiskelijat'] + o['varusmiehet']
-        out_in, out_out = self.outsidermalli(o, opisk, tk, vanhvapaa)
+        out_in, out_out = self.outsidermalli(o, opisk, tk, vanhvapaa, self.outsider_poistumat.get(sukupuoli))
         muu = None if self.muut_poistumat is None else self.muut_poistumat[sukupuoli]
         op_in, op_out, apu = self.armyopiskelija(o, df['opiskelu_lisävirta_ulos'].to_numpy(float), tk, vanhvapaa,
                                                  out_in, self.ulkopuoliset_opiskelijoiksi, muu)
-        lisays18 = self.alkuosuuden_lisays(apu['F'][0], apu['kokonaispoistuma'][0], op_in[0], apu['I'][0])
-        if self.sovita:
-            poistuma, lisays18 = self.sovita_poistuma(apu['F'], apu['kokonaispoistuma'], op_in, apu['I'], lisays18)
-            op_out = self.ulosvirta(poistuma, muu)
-        return {'ikä': np.arange(MIN_AGE, MAX_AGE + 1),
+        lisays18 = 0.0
+        ryhma = {}
+        if muu is not None:
+            lisays18 = self.sovita_lisays18(apu['F'], op_out, muu, op_in, apu['I'])
+            # koulutusryhmittäin (armyopiskelija v3)
+            w = self.ryhmapainot(vuosi)[0 if sukupuoli == 'miehet' else 1]
+            Fg = self.ryhmaosuudet(o, w)
+            lisavirta = df['opiskelu_lisävirta_ulos'].to_numpy(float)
+            ryhma = {'opiskelija in ryhmä': np.zeros((3, N_AGES)), 'opiskelija out ryhmä': np.zeros((3, N_AGES)),
+                     'opiskelija osuus ryhmä': Fg, 'opiskelija 18.0 osuus ryhmä': np.zeros(3)}
+            for g in range(3):
+                with np.errstate(divide='ignore', invalid='ignore'):
+                    Ig = np.nan_to_num((1 - Fg[g]) * apu['I'] / (1 - apu['F']))
+                gi, go = self.opiskelijavirrat(Fg[g], Ig, lisavirta, muu, op_out)
+                ryhma['opiskelija in ryhmä'][g], ryhma['opiskelija out ryhmä'][g] = gi, go
+                ryhma['opiskelija 18.0 osuus ryhmä'][g] = Fg[g][0] + self.sovita_lisays18(Fg[g], go, muu, gi, Ig)
+        return {**ryhma, 'ikä': np.arange(MIN_AGE, MAX_AGE + 1),
                 'opiskelija in': op_in, 'opiskelija out': op_out,
                 'outsider in': out_in, 'outsider out': out_out,
                 'tk in': tk, 'syntyneet in': synt,
@@ -340,13 +394,20 @@ class Intensiteetit:
 
     def rates_koodi(self, vuodet, desimaalit: int = 8) -> str:
         '''
-        rates.py:n get_student_rate_v12-, get_outsider_rate_v12-, get_eff_disab_rate_v11-, get_birth_rate_v11-
-        ja get_student_shift18_v12-funktioiden if/elif-lohkot annetuille vuosille (kuten konversio_v12.ipynb:n
+        rates.py:n get_student_rate_v12-, get_outsider_rate_v12-, get_eff_disab_rate_v11-, get_birth_rate_v11- ja
+        get_student_share18_v12-funktioiden if/elif-lohkot annetuille vuosille (kuten konversio_v12.ipynb:n
         make_lines). Palauttaa ja tulostaa.
         '''
         tulokset = {(v, s): self.laske(v, s) for v in vuodet for s in ('naiset', 'miehet')}
         fmt = lambda x: 'np.array([' + ','.join(repr(float(round(v, desimaalit))) for v in x) + '])'
-        rivit = []
+        fmt2 = lambda X: 'np.array([' + ','.join(fmt(x)[9:-1] for x in X) + '])'
+        rivit = ["\n### ['opiskelija in', 'opiskelija out'] (koulutusryhmät 0-2 x ikä 18-70)"]
+        for k, vuosi in enumerate(vuodet):
+            rivit.append(f"{'if' if k == 0 else 'elif'} self.year=={vuosi}:")
+            for s in ('naiset', 'miehet'):
+                rivit.append(f"    {s}_in={fmt2(tulokset[(vuosi, s)]['opiskelija in ryhmä'])}")
+                rivit.append(f"    {s}_out={fmt2(tulokset[(vuosi, s)]['opiskelija out ryhmä'])}")
+        rivit.append('''else:\n    print("Error: Unknown year in ['opiskelija in', 'opiskelija out']")''')
         for avaimet, paatteet in RATES_LOHKOT:
             rivit.append(f'\n### {list(avaimet)}')
             for k, vuosi in enumerate(vuodet):
@@ -355,13 +416,14 @@ class Intensiteetit:
                     for avain, paate in zip(avaimet, paatteet):
                         rivit.append(f'    {s}{paate}={fmt(tulokset[(vuosi, s)][avain])}')
             rivit.append(f'else:\n    print("Error: Unknown year in {list(avaimet)}")')
-        # get_student_shift18_v12: opiskelijoiden lisäys 18-vuotiaiden lähtötilaan
-        rivit.append("\n### ['opiskelija 18.0 lisäys']")
+        # get_student_share18_v12: opiskelijoiden osuus 18,0-vuotiaiden lähtötilassa koulutusryhmittäin
+        rivit.append("\n### ['opiskelija 18.0 osuus']")
         for k, vuosi in enumerate(vuodet):
             rivit.append(f"{'if' if k == 0 else 'elif'} self.year=={vuosi}:")
             for s in ('naiset', 'miehet'):
-                rivit.append(f"    {s}={round(tulokset[(vuosi, s)]['opiskelija 18.0 lisäys'], 6)}")
-        rivit.append('else:\n    naiset,miehet = 0.0,0.0')
+                v = ','.join(repr(round(float(x), 6)) for x in tulokset[(vuosi, s)]['opiskelija 18.0 osuus ryhmä'])
+                rivit.append(f"    {s}=np.array([{v}])")
+        rivit.append('else:\n    naiset,miehet = None,None')
         teksti = '\n'.join(rivit)
         print(teksti)
         return teksti
@@ -370,11 +432,15 @@ class Intensiteetit:
         '''Tulostaa intensiteetit rates.py:n get_*_rate_v12-funktioiden muodossa.'''
         res = {s: self.laske(vuosi, s) for s in ('naiset', 'miehet')}
         fmt = lambda x: 'np.array([' + ','.join(f'{v:.8g}' for v in x) + '])'
-        for nimi, avain in (('opiskelija', 'opiskelija'), ('outsider', 'outsider')):
-            print(f"        ### ['{nimi} in', '{nimi} out'] {vuosi}")
-            for s in ('naiset', 'miehet'):
-                print(f'            {s}_in={fmt(res[s][avain + " in"])}')
-                print(f'            {s}_out={fmt(res[s][avain + " out"])}')
+        print(f"        ### ['opiskelija in', 'opiskelija out'] {vuosi} (koulutusryhmät 0-2)")
+        for s in ('naiset', 'miehet'):
+            for g in range(3):
+                print(f'            {s}_in[{g}]={fmt(res[s]["opiskelija in ryhmä"][g])}')
+                print(f'            {s}_out[{g}]={fmt(res[s]["opiskelija out ryhmä"][g])}')
+        print(f"        ### ['outsider in', 'outsider out'] {vuosi}")
+        for s in ('naiset', 'miehet'):
+            print(f'            {s}_in={fmt(res[s]["outsider in"])}')
+            print(f'            {s}_out={fmt(res[s]["outsider out"])}')
         for avain in ('tk in', 'syntyneet in'):
             print(f"        ### ['{avain}'] {vuosi}")
             for s in ('naiset', 'miehet'):

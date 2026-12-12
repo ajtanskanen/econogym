@@ -132,7 +132,7 @@ class UnemploymentEnv_v12(gym.Env):
         14  Sickness benefit (työsuhde-lippu: onko työpaikka, johon palata) *
         15  Dead
         (äitiysvapaa 5, isyysvapaa 6, kotihoidontuki 7 ja sairausloma 14 huomioivat työsuhteen Person.tyosuhde-lipusta;
-         tilastoinnissa (stats_state) äitiysvapaa ja sairausloma ilman työsuhdetta kirjataan tiloiksi 16 ja 17)
+         tilastoinnissa (stats_state) äitiysvapaa, sairausloma ja isyysvapaa ilman työsuhdetta kirjataan tiloiksi 16, 17 ja 19)
 
     Actions:
         These really depend on the state (see function step)
@@ -234,10 +234,11 @@ class UnemploymentEnv_v12(gym.Env):
 
         if self.include_emigration:
             self.n_empl=17 # työmarkkinatilat 0-16, 16 = ulkomailla (maastamuuttanut); työsuhde on erillinen lippu (Person.tyosuhde)
-            self.n_stats_empl=19 # tilastoinnin tilat 0-18: 16 ja 17 kuten alla, 18 = ulkomailla (stats_state)
+            self.n_stats_empl=20 # tilastoinnin tilat 0-19: 16, 17 ja 19 kuten alla, 18 = ulkomailla (stats_state)
         else:
             self.n_empl=16 # työmarkkinatilat 0-15; työsuhde on erillinen lippu (Person.tyosuhde)
-            self.n_stats_empl=18 # tilastoinnin tilat 0-17: 16 = äitiysvapaa ilman työsuhdetta, 17 = sairausloma ilman työsuhdetta (stats_state)
+            self.n_stats_empl=20 # tilastoinnin tilat 0-19: 16 = äitiysvapaa ilman työsuhdetta, 17 = sairausloma ilman työsuhdetta,
+                                 # 18 = ulkomailla (ei käytössä ilman maastamuuttoa), 19 = isyysvapaa ilman työsuhdetta (stats_state)
 
         if self.include_ove:
             self.n_actions=5
@@ -340,6 +341,7 @@ class UnemploymentEnv_v12(gym.Env):
             actions[5,:] = out_of_work_actions
             actions[16,:] = out_of_work_actions # tilastoinnin tila: äitiysvapaa ilman työsuhdetta
             actions[17,:] = out_of_work_actions # tilastoinnin tila: sairausloma ilman työsuhdetta
+            actions[19,:] = out_of_work_actions # tilastoinnin tila: isyysvapaa ilman työsuhdetta
             actions[6,:] = out_of_work_actions
             actions[7,:] = out_of_work_actions
             actions[8,:] = np.array([8/40,16/40,24/40])
@@ -406,6 +408,7 @@ class UnemploymentEnv_v12(gym.Env):
 
 
         self.timestep=0.25
+        self.log_utility_scale=50.0 # log_utility jakaa hyödyn tällä; myös terminal_index_shift käyttää tätä
         self.max_age=90
         self.min_age=18
         self.min_retirementage=63.5 #65
@@ -439,12 +442,14 @@ class UnemploymentEnv_v12(gym.Env):
         self.use_sigma_reduction:bool=True # kumpi palkkareduktio
         self.include_kansanelake:bool=True
         self.include_takuuelake:bool=True
+        # Preferenssit ovat lähes pysyviä: rho=0.99/Q (~0.96/v, puoliintumisaika ~17 v).
+        # Innovaation hajonta valitaan niin, että stationäärinen hajonta = alkuhajonta: std = ini_std*sqrt(1-rho^2)
         self.preferencenoise_men_ini_std:float=0.3
-        self.preferencenoise_men_std:float=0.09 # per Q
-        self.preferencenoise_men_rho:float=0.95
+        self.preferencenoise_men_rho:float=0.99 # per Q
+        self.preferencenoise_men_std:float=self.preferencenoise_men_ini_std*math.sqrt(1.0-self.preferencenoise_men_rho**2) # per Q, ~0.042
         self.preferencenoise_women_ini_std:float=0.2
-        self.preferencenoise_women_std:float=0.06 # per Q
-        self.preferencenoise_women_rho:float=0.95
+        self.preferencenoise_women_rho:float=0.99 # per Q
+        self.preferencenoise_women_std:float=self.preferencenoise_women_ini_std*math.sqrt(1.0-self.preferencenoise_women_rho**2) # per Q, ~0.028
         self.marriage_prefnoise_beta:float=0.5 # naimisiinmenon intensiteetti * exp(-beta*prefnoise); prefnoise=+1 -> 0.61x, -1 -> 1.65x
         self.outsider_prefnoise_beta:float=0.5 # outsideriksi siirtymisen intensiteetti * exp(-beta*prefnoise); prefnoise=+1 -> 0.61x, -1 -> 1.65x
         self.pinkslip_prefnoise_beta:float=0.5 # irtisanomistodennäköisyys * exp(-beta*prefnoise); prefnoise=+1 -> 0.61x, -1 -> 1.65x
@@ -453,6 +458,9 @@ class UnemploymentEnv_v12(gym.Env):
         # pariskunnan kulutuksen ekvivalenssiasteikko: kummankin puolison kulutus = N/couple_equivalence_scale
         # (OECD muunneltu: 1.5; 2.0 = ei mittakaavaetuja)
         self.couple_equivalence_scale: float=1.5
+        # sairauspoissaolojen alkavuuden kerroin 63-65-vuotiaille: muuten sv-päivärahalla ilman työsuhdetta (tila 17)
+        # olevien osuus kasvaa ennen eläkeikää tilastoon nähden liian suureksi
+        self.sv_onset_factor_63_65: float=0.5
 
         self.additional_income_tax=0
         self.additional_income_tax_high=0
@@ -692,7 +700,7 @@ class UnemploymentEnv_v12(gym.Env):
         if self.retage70 and self.eak70:
             self.elinaikakerroin = self.laske_elinaikakerroin70()*self.elinaikakerroin
 
-        self.disability_intensity,self.svpaivaraha_disabilityrate,self.svpaivaraha_short3m = self.rates.get_eff_disab_rate_v11()
+        self.disability_intensity,self.svpaivaraha_disabilityrate,self.svpaivaraha_short3m = self.rates.get_eff_disab_rate_v11(sv_factor_63_65=self.sv_onset_factor_63_65)
         self.pinkslip_intensity = self.rates.get_pinkslip_rate_v12(self.max_retirementage)*self.timestep # skaalataan vuosi timestep:eiksi
         self.birth_intensity = self.rates.get_birth_rate_v11(symmetric=False)
         self.mort_intensity = self.rates.get_mort_rate_v12(self.year) #get_mort_rate()
@@ -745,7 +753,7 @@ class UnemploymentEnv_v12(gym.Env):
         npv_jgamma[k]  = sum_{j<k} j*gamma^j
 
         Loppupalkkio log-hyödyllä: eläke j askeleen päästä on c*elakeindeksi^j, joten
-        u_j = u_0 + j*log(elakeindeksi)/10 (log_utility skaalaa /10). Diskontattu summa on
+        u_j = u_0 + j*log(elakeindeksi)/log_utility_scale (log_utility skaalaa /log_utility_scale). Diskontattu summa on
         u_0*npv_gamma[k] + terminal_index_shift*npv_jgamma[k].
         '''
         maxk=int(100/self.timestep)
@@ -760,8 +768,8 @@ class UnemploymentEnv_v12(gym.Env):
             npv_gamma[k+1] = npv_gamma[k] + self.gamma**k
             npv_jgamma[k+1] = npv_jgamma[k] + k*self.gamma**k
 
-        # log_utility palauttaa (log(tulo)+kappa)/10, joten indeksin vaikutus hyötyyn per askel on log(elakeindeksi)/10
-        self.terminal_index_shift = math.log(self.elakeindeksi)/50.0
+        # log_utility palauttaa (log(tulo)+kappa)/log_utility_scale, joten indeksin vaikutus hyötyyn per askel on log(elakeindeksi)/log_utility_scale
+        self.terminal_index_shift = math.log(self.elakeindeksi)/self.log_utility_scale
 
         if self.plotdebug:
             print('npv_pension:',npv_pension)
@@ -3045,13 +3053,13 @@ class UnemploymentEnv_v12(gym.Env):
             print('error 1: ',action)
 
 
-    def pinkslip_prob(self,g: int,intage: int,prefnoise: float) -> float:
+    def pinkslip_prob(self,g: int,intage: int,prefnoise: float,fulltime: int) -> float:
         '''
         Irtisanomistodennäköisyys neljännekselle, skaalattuna prefnoisella:
         suurempi prefnoise (työ mieluisampaa) -> pienempi irtisanomisriski.
         '''
         scale = math.exp(-self.pinkslip_prefnoise_beta*prefnoise)
-        return min(1.0,self.pinkslip_intensity[g,intage]*scale)
+        return min(1.0,self.pinkslip_intensity[g,intage,fulltime]*scale)
 
     def stay_fulltime(self,p: Person,action: int,age: float,sattuma,intage: int,children_under3: int,children_under18: int,has_spouse: bool) -> None:
         '''
@@ -3059,12 +3067,12 @@ class UnemploymentEnv_v12(gym.Env):
         '''
         p.tis += self.timestep
         p.karenssia_jaljella=0
-        if sattuma[1]<self.pinkslip_prob(p.g,intage,p.prefnoise):
+        if sattuma[1]<self.pinkslip_prob(p.g,intage,p.prefnoise,1):
             if age<self.min_retirementage:
                 p.pinkslip = True
                 action = 1 # unemp
             else:
-                p.pinkslip = False
+                p.pinkslip = True # irtisanottu, siirtyy vanhuuseläkkeelle (kuten osa-aika- ja ve+työ-tiloissa)
                 action = 2 # ve
         else:
             p.pinkslip = False
@@ -3382,7 +3390,7 @@ class UnemploymentEnv_v12(gym.Env):
         p.karenssia_jaljella=0
 
         # irtisanominen
-        if sattuma[1]<self.pinkslip_prob(p.g,intage,p.prefnoise):
+        if sattuma[1]<self.pinkslip_prob(p.g,intage,p.prefnoise,0):
             action = 4 # ve:lle
             p.pinkslip = True
 
@@ -3414,7 +3422,7 @@ class UnemploymentEnv_v12(gym.Env):
         p.karenssia_jaljella=0
 
         # irtisanominen
-        if sattuma[1]<self.pinkslip_prob(p.g,intage,p.prefnoise):
+        if sattuma[1]<self.pinkslip_prob(p.g,intage,p.prefnoise,1):
             action = 4 # ve:lle
             p.pinkslip = True
 
@@ -3443,7 +3451,7 @@ class UnemploymentEnv_v12(gym.Env):
         p.karenssia_jaljella=0
 
         # irtisanominen
-        if sattuma[1]<self.pinkslip_prob(p.g,intage,p.prefnoise):
+        if sattuma[1]<self.pinkslip_prob(p.g,intage,p.prefnoise,0):
             if age<self.min_retirementage:
                 action=1 # unemp
                 p.pinkslip = True
@@ -4162,8 +4170,8 @@ class UnemploymentEnv_v12(gym.Env):
 
     def stats_state(self,empstate: int,tyosuhde: bool=True) -> int:
         '''
-        Tilastoinnin tila (0-18): äitiysvapaa ilman työsuhdetta -> 16, sairausloma ilman työsuhdetta -> 17,
-        ulkomailla (ympäristön tila 16) -> 18.
+        Tilastoinnin tila (0-19): äitiysvapaa ilman työsuhdetta -> 16, sairausloma ilman työsuhdetta -> 17,
+        ulkomailla (ympäristön tila 16) -> 18, isyysvapaa ilman työsuhdetta -> 19.
         '''
         if empstate==16:
             return 18
@@ -4172,6 +4180,8 @@ class UnemploymentEnv_v12(gym.Env):
                 return 16
             if empstate==14:
                 return 17
+            if empstate==6:
+                return 19
         return empstate
 
     def get_paid_wage(self,raw_wage: float,empstate: int,pt_act: int,old_wage: float=0,time_in_state: float=0,tyosuhde: bool=True):
@@ -4735,14 +4745,14 @@ class UnemploymentEnv_v12(gym.Env):
         '''
         Hyötyfunktion parametrit: työn haitat (kappa) sukupuolittain, palkka-alennusten nopeudet ja tilojen kappa-termit.
         '''
-        self.workfactor_m = 1.25 # 45
-        self.workfactor_w = 0.93 # 23
+        self.workfactor_m = 1.15 # 45
+        self.workfactor_w = 1.05 # 23
 
         self.max_reduction_sigma = 0.60
 
         # heikentymiset
-        self.salary_const_unemp = 0.020*self.timestep # työttömyydestä palkka alenee tämän verran vuodessa
-        self.salary_const_khh = 0.005*self.timestep # 0.015 # työttämyydestä palkka alenee tämän verran vuodessa, taso huomioitu jo keskipalkoissa (yksilökohtaisuus jää tänne); palkkapenalty on jo mukana keskipalkoissa, joten tässä ei
+        self.salary_const_unemp = 0.015*self.timestep # työttömyydestä palkka alenee tämän verran vuodessa
+        self.salary_const_khh = 0.0025*self.timestep # 0.015 # työttämyydestä palkka alenee tämän verran vuodessa, taso huomioitu jo keskipalkoissa (yksilökohtaisuus jää tänne); palkkapenalty on jo mukana keskipalkoissa, joten tässä ei
         self.salary_const_ml = 0.000*self.timestep # vanhempainvapaasta palkka alenee tämän verran vuodessa; palkkapenalty on jo mukana keskipalkoissa, joten tässä ei
         self.salary_const_retirement = 0.10*self.timestep # vanhuuseläkkeellä muutos nopeampaa
         self.salary_const_svpaiva_over50 = np.array([0.30,0.25,0.20,0.30,0.25,0.20])*self.timestep # pitkällä svpäivärahalla muutos nopeaa fyysisissä töissä
@@ -4775,19 +4785,19 @@ class UnemploymentEnv_v12(gym.Env):
             self.men_mu_scale_kokoaika_after = self.workfactor_m * 0.025 # how much penalty is associated with work increase with age after mu_age
             self.men_mu_age  =  self.min_retirementage - 10.0
 
-        self.men_kappa_hoitovapaa = 0.060 # hyöty henkilölle hoitovapaalla olosta
+        self.men_kappa_hoitovapaa = 0.040 # hyöty henkilölle hoitovapaalla olosta
         self.men_kappa_under_3y = 0.000
         self.men_kappa_under_3y_single = 0.0840
         self.men_kappa_under_7y = 0.000
-        self.men_kappa_under_7y_single = 0.050
+        self.men_kappa_under_7y_single = 0.0500
         self.men_kappa_ve = 0.0
         self.men_kappa_ve_spouse = 0.200
         self.men_kappa_pinkslip_young = -0.100
         self.men_kappa_pinkslip_young_tmtuki = -0.150 # kuvaa sitä, että toimeentulotuessa huomioidaan varat (joita ei ole mallissa)
         self.men_kappa_pinkslip_middle = -0.150
-        self.men_kappa_pinkslip_elderly = -0.100
-        self.men_kappa_pinkslip_putki = -0.600
-        self.men_kappa_param =  self.workfactor_m * np.array([-0.270, -0.320, -0.400, -0.550, -0.650, -1.000 ]) # np.array([-0.410, -0.450, -0.470, -0.500, -0.590, -1.650 ]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
+        self.men_kappa_pinkslip_elderly = -0.075
+        self.men_kappa_pinkslip_putki = -0.800
+        self.men_kappa_param =  self.workfactor_m * np.array([-0.260, -0.300, -0.370, -0.550, -0.670, -1.100 ]) # np.array([-0.410, -0.450, -0.470, -0.500, -0.590, -1.650 ]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
         self.men_kappa_breadwinner = 0.90 * self.men_kappa_param
         self.men_student_kappa_param = np.array([0.0, 0.0, 0.0, -100.0, -100.0, -100.0]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
 
@@ -4803,17 +4813,17 @@ class UnemploymentEnv_v12(gym.Env):
 
         self.women_kappa_hoitovapaa = 0.040
         self.women_kappa_under_3y = 0.040
-        self.women_kappa_under_3y_single = 0.100
+        self.women_kappa_under_3y_single = 0.200
         self.women_kappa_under_7y = 0.020
-        self.women_kappa_under_7y_single = 0.200
+        self.women_kappa_under_7y_single = 0.100
         self.women_kappa_ve = 0.0
         self.women_kappa_ve_spouse = 0.2
         self.women_kappa_pinkslip_young = -0.100
         self.women_kappa_pinkslip_young_tmtuki = -0.100 # kuvaa sitä, että toimeentulotuessa huomioidaan varat (joita ei ole mallissa)
         self.women_kappa_pinkslip_middle = -0.100
         self.women_kappa_pinkslip_elderly = -0.050
-        self.women_kappa_pinkslip_putki = -0.700
-        self.women_kappa_param = self.workfactor_w * np.array([-0.270, -0.310, -0.350, -0.540, -0.660, -1.000]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
+        self.women_kappa_pinkslip_putki = -0.800
+        self.women_kappa_param = self.workfactor_w * np.array([-0.250, -0.290, -0.380, -0.510, -0.650, -1.100]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
         self.women_kappa_breadwinner = 0.95 * self.women_kappa_param
         self.women_student_kappa_param = np.array([0.0, 0.0, 0.0, -100.0, -100.0, -100.0]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
 
@@ -5079,7 +5089,7 @@ class UnemploymentEnv_v12(gym.Env):
         if income<1 and debug:
             print(f'inf: state {employment_state} spouse {spouse} sp_state {spouse_empstate} netto {income}')
 
-        return u/50.0,equ # tulot ovat vuositasolla, skaalataan hyöty välille 0,1
+        return u/self.log_utility_scale,equ # tulot ovat vuositasolla, skaalataan hyöty välille 0,1
 
 
     def CRRA(self,net: float):
@@ -5177,6 +5187,9 @@ class UnemploymentEnv_v12(gym.Env):
             elif key=='include_emtr':
                 if value is not None:
                     self.include_emtr=value
+            elif key=='sv_onset_factor_63_65':
+                if value is not None:
+                    self.sv_onset_factor_63_65=value
             elif key=='couple_equivalence_scale':
                 if value is not None:
                     self.couple_equivalence_scale=value
@@ -6053,11 +6066,11 @@ class UnemploymentEnv_v12(gym.Env):
 
     def get_statenames(self):
         '''
-        Tilastoinnin työmarkkinatilojen nimet indeksin mukaan (0-17; 16 ja 17 = ilman työsuhdetta, ks. stats_state).
+        Tilastoinnin työmarkkinatilojen nimet indeksin mukaan (0-19; 16, 17 ja 19 = ilman työsuhdetta, 18 = ulkomailla, ks. stats_state).
         '''
         return ['Unemployed, earnings-related','Employed','Retired','Disabled','Unemployed, pipe','Motherleave','Fatherleave','Home care support','Retired, part-time work',
                 'Retired, full-time work','Part-time word','Outsider','Student','Uneemployed, basic','Sickleave','Deceiced',
-                'Motherleave, no job','Sickleave, no job']
+                'Motherleave, no job','Sickleave, no job','Abroad','Fatherleave, no job']
 
     def dim_action(self,state):
         '''
@@ -6120,7 +6133,7 @@ class UnemploymentEnv_v12(gym.Env):
         '''
         returns number of the employment state & number of actions
         '''
-        return self.n_stats_empl,[self.n_actions,3,self.n_actions,3] # tilastoinnin tilat 0-17 (stats_state)
+        return self.n_stats_empl,[self.n_actions,3,self.n_actions,3] # tilastoinnin tilat 0-19 (stats_state)
 
     def get_lc_maxage(self) -> float:
         '''

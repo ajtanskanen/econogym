@@ -8,6 +8,11 @@ työkyvyttömyyseläkkeelle, ulkomaille sekä 10 vuoden opiskelurajan takia. Nä
 intensiteetit_v12.py vähentää ne opiskelijoiden ulosvirrasta (Excelin vanhempainvapaa + outsider + tk -vähennyksen
 sijaan), jolloin mallin kokonaispoistuma vastaa havaittua.
 
+Työvoiman ulkopuoliset (tila 11) mitataan samoin: outsider-ajastimen laukeaminen (stay_outsider) vie tiloihin
+OUTSIDER_TAVALLISET; muut poistumat (opiskelijaksi, vanhempainvapaalle, sairauspäivärahalle, ulkomaille,
+työkyvyttömyyteen) ovat kilpailevia riskejä, jotka intensiteetit_v12.outsidermalli vähentää ulosvirrasta
+(sarakkeet miehet_outsider, naiset_outsider).
+
 Käyttö: python mallin_poistumat.py tulokset [vuosi]
   esim. python mallin_poistumat.py ~/Github/fitting/v12/results/results_2025_combined 2025
 Kirjoittaa välilehden "mallin_poistumat" tiedostoon intensiteettidata.xlsx.
@@ -23,9 +28,20 @@ DATAFILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'intensiteet
 MIN_AGE, MAX_AGE = 18, 70
 STUDENT = 12
 TAVALLISET = (0, 1, 10, 13)          # opiskelijoiden ulosvirran kohdetilat (stay_student)
+OUTSIDER = 11
+OUTSIDER_TAVALLISET = (0, 1, 2, 4, 7, 10, 13)  # stay_outsider ajastimen lauettua: työ, osa-aika, työttömyys, kht, eläke
 EI_POISTUMAA = (15,)                 # kuolema ei ole poistumaa (osuudet elossa olevista)
 OPISKELURAJA = 10.0                  # stay_student: opiskelu enintään 10 vuotta (p.tis < 10)
 IKKUNA = 2                           # tasoitus: +-2 ikävuotta altistuksella painotettuna
+
+
+def tasoita(lkm: np.ndarray, alt: np.ndarray) -> np.ndarray:
+    '''Suhde lkm/alt +-IKKUNA ikävuoden ikkunassa altistuksella painotettuna (18-vuotiailla oma arvo).'''
+    q = np.zeros(len(alt))
+    for i in range(len(alt)):
+        lo, hi = (0, 1) if i == 0 else (max(0, i - IKKUNA), min(len(alt), i + IKKUNA + 1))
+        q[i] = np.sum(lkm[lo:hi]) / max(np.sum(alt[lo:hi]), 1e-12)
+    return q
 
 
 def arvioi(popempstate: np.ndarray, group: np.ndarray, timestep: float = 0.25) -> pd.DataFrame:
@@ -49,15 +65,19 @@ def arvioi(popempstate: np.ndarray, group: np.ndarray, timestep: float = 0.25) -
         sel = np.isin(group, gs)
         alt = np.array([np.sum(opisk[ikavuosi == a][:, sel]) for a in tulos['ikä']], float)
         lkm = np.array([np.sum(muu[ikavuosi == a][:, sel]) for a in tulos['ikä']], float)
-        h = np.zeros(len(alt))
-        for i in range(len(alt)):
-            lo, hi = max(0, i - IKKUNA), min(len(alt), i + IKKUNA + 1)
-            if i == 0:
-                lo, hi = 0, 1  # 18-vuotiailla omat poistumat (eri mekanismi kuin myöhemmin)
-            q = np.sum(lkm[lo:hi]) / max(np.sum(alt[lo:hi]), 1.0)  # neljännesvuoden todennäköisyys
-            h[i] = 1 - (1 - q) ** (1 / timestep)
-        tulos[nimi] = h
+        q = tasoita(lkm, np.maximum(alt, 1.0))  # neljännesvuoden todennäköisyys
+        tulos[nimi] = 1 - (1 - q) ** (1 / timestep)
         tulos[nimi + '_altistus'] = alt * timestep  # opiskelijavuosia
+    # työvoiman ulkopuolisten muut poistumat (kilpaileva riski outsider-ajastimelle)
+    ulk = cur == OUTSIDER
+    muu_ulk = ulk & (nxt != OUTSIDER) & ~np.isin(nxt, EI_POISTUMAA) & ~np.isin(nxt, OUTSIDER_TAVALLISET)
+    for nimi, gs in (('miehet', (0, 1, 2)), ('naiset', (3, 4, 5))):
+        sel = np.isin(group, gs)
+        alt = np.array([np.sum(ulk[ikavuosi == a][:, sel]) for a in tulos['ikä']], float)
+        lkm = np.array([np.sum(muu_ulk[ikavuosi == a][:, sel]) for a in tulos['ikä']], float)
+        q = tasoita(lkm, np.maximum(alt, 1.0))
+        tulos[nimi + '_outsider'] = 1 - (1 - q) ** (1 / timestep)
+        tulos[nimi + '_outsider_altistus'] = alt * timestep
     return pd.DataFrame(tulos)
 
 
@@ -83,4 +103,5 @@ if __name__ == '__main__':
     e = cc.episodestats
     df = arvioi(e.popempstate, np.asarray(e.infostats_group).reshape(-1), cc.timestep)
     tallenna(df, f'{os.path.abspath(tulokset)} ({e.popempstate.shape[1]} henkeä)')
-    print(df[['ikä', 'miehet', 'naiset', 'miehet_altistus', 'naiset_altistus']].round(3).to_string(index=False))
+    print(df[['ikä', 'miehet', 'naiset', 'miehet_altistus',
+              'naiset_altistus', 'miehet_outsider', 'naiset_outsider']].round(3).to_string(index=False))
