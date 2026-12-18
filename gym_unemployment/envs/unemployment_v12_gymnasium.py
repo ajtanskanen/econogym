@@ -293,7 +293,7 @@ class UnemploymentEnv_v12(gym.Env):
 
         self.steps_beyond_done = None
 
-        # normitetaan työttämyysjaksot askelvälin monikerroiksi
+        # normitetaan työttämyysjaksot askelvälin (0.25) monikerroiksi
         scale=21.5*12
         self.apvkesto300=np.round(self.ansiopvraha_kesto300/scale/self.timestep)*self.timestep
         self.apvkesto400=np.round(self.ansiopvraha_kesto400/scale/self.timestep)*self.timestep
@@ -368,7 +368,7 @@ class UnemploymentEnv_v12(gym.Env):
         # male low income, male mid, male high, female low, female mid, female high income
         self.n_groups=6
         self.n_groups_encoding=3 # 3+3 = 6
-        self.deterministic=True
+        self.deterministic=False
 
         #self.osaaikatyonteko=0.65 # = 6kk
         self.ansiopvraha_toe: float=0.5 # = 6kk
@@ -461,6 +461,9 @@ class UnemploymentEnv_v12(gym.Env):
         # sairauspoissaolojen alkavuuden kerroin 63-65-vuotiaille: muuten sv-päivärahalla ilman työsuhdetta (tila 17)
         # olevien osuus kasvaa ennen eläkeikää tilastoon nähden liian suureksi
         self.sv_onset_factor_63_65: float=0.5
+        # tk-alkavuuden tasokerroin (miehet, naiset); toteutuva tk-virta = dfactor*tk_factor*tk in (rates.get_eff_disab_rate_v11, shift_half)
+        # kalibroitu 2025 (24 000 hlön simulointi): miehet 59-62 v osuu dataan kertoimella 1,0, naiset 55-63 v 3-5 % yli -> 0,96
+        self.tk_factor: tuple=(1.0,0.96)
 
         self.additional_income_tax=0
         self.additional_income_tax_high=0
@@ -700,12 +703,18 @@ class UnemploymentEnv_v12(gym.Env):
         if self.retage70 and self.eak70:
             self.elinaikakerroin = self.laske_elinaikakerroin70()*self.elinaikakerroin
 
-        self.disability_intensity,self.svpaivaraha_disabilityrate,self.svpaivaraha_short3m = self.rates.get_eff_disab_rate_v11(sv_factor_63_65=self.sv_onset_factor_63_65)
+        self.disability_intensity,self.svpaivaraha_disabilityrate,self.svpaivaraha_short3m = self.rates.get_eff_disab_rate_v11(
+            sv_factor_63_65=self.sv_onset_factor_63_65,shift_half=True,tk_factor=self.tk_factor)
         self.pinkslip_intensity = self.rates.get_pinkslip_rate_v12(self.max_retirementage)*self.timestep # skaalataan vuosi timestep:eiksi
         self.birth_intensity = self.rates.get_birth_rate_v11(symmetric=False)
         self.mort_intensity = self.rates.get_mort_rate_v12(self.year) #get_mort_rate()
         self.student_inrate,self.student_outrate = self.rates.get_student_rate_v12() # myös armeijassa olevat tässä
         self.outsider_inrate,self.outsider_outrate = self.rates.get_outsider_rate_v12(self.max_retirementage,R70=self.retage70)
+        # Datan outsider-osuuden pudotus eläkeiässä on eläköitymistä. Mallissa työvoiman ulkopuoliset jäävät eläkkeelle
+        # stay_outsider:ssa alimmassa eläkeiässä, joten eläköitymisvirtaa ei käytetä poistumisintensiteettinä: muuten
+        # jakso katkeaa ennen eläkeikää ja henkilö siirtyy työttömäksi tai töihin.
+        ra = int(np.floor(self.min_retirementage))
+        self.outsider_outrate[ra-1:,:] = self.outsider_outrate[ra-2,:]
         # parisuhteessa olevien osuus iän mukaan: miesten naimaton/parisuhde-kertoimen normitus (comp_time_to_outsider)
         self.partnered_share = self.rates.get_partnered_share_by_age_v12()
         self.divorce_rate = self.rates.get_divorce_rate()
@@ -3345,6 +3354,9 @@ class UnemploymentEnv_v12(gym.Env):
         if age >= self.min_retirementage:
             self.move_to_retirement(p, age, p.unemp_after_ra, all_acc=True, scale_acc=True, has_spouse=has_spouse)
             p.unempwage_basis,p.alkanut_ansiosidonnainen=0,False
+        elif action == 11: # tk-ajastin laukesi: sairauspäivärahalle heti, ei vasta opiskelujakson päättyessä
+            p.until_student = self.comp_time_to_study(0,age,p.g)
+            self.move_to_disab(p, age, has_spouse, children_under18)
         else:
             # after at most 10 years, move out of being a student
             if p.until_student > 0 and p.tis < 10:
@@ -3507,7 +3519,11 @@ class UnemploymentEnv_v12(gym.Env):
         if age >= 75: #self.max_retirementage:
             self.move_to_retirement(p, age, p.unemp_after_ra, all_acc=True, scale_acc=True, has_spouse=has_spouse)
         #elif sattuma[5] >= self.outsider_outrate[intage,g]:
-        elif p.until_outsider > 0.0:
+        elif action == 11 and age < self.min_retirementage: # tk-ajastin laukesi: sairauspäivärahalle heti, ei vasta jakson päättyessä
+            p.until_outsider = self.comp_time_to_outsider(0,age,p.g,has_spouse,prefnoise=p.prefnoise)
+            p.until_student = self.comp_time_to_study(0,age,p.g)
+            self.move_to_disab(p, age, has_spouse, children_under18)
+        elif p.until_outsider > 0.0 and age < self.min_retirementage: # eläkeiässä päätös (eläkkeelle) jakson kestosta riippumatta
             p.tis += self.timestep
             p.empstate = 11 # unchanged
             p.tyoelake_maksussa = p.tyoelake_maksussa * self.elakeindeksi
@@ -3900,11 +3916,7 @@ class UnemploymentEnv_v12(gym.Env):
         Pidetään kirjaa siitä, kuinka paljon palkkaa alennetaan työttämyyden keston suhteen,
         ja miten siitä palaudutaan
         '''
-        if g < 3:
-            min_reduction=-0.01 # This is used to calibrate the modeled wages to match the observed wages
-        else: # naisilla suurempi
-            min_reduction=-0.05 # This is used to calibrate the modeled wages to match the observed wages
-
+        min_reduction = self.get_min_wagereduction(g)
 
         if initial_reduction:
             wage_reduction=max(min_reduction,1.0-(1.0-self.wage_initial_reduction)*(1.0-wage_reduction))
@@ -3977,9 +3989,9 @@ class UnemploymentEnv_v12(gym.Env):
         Palkka-alennuksen alaraja (negatiivinen = palkkakorotus) sukupuolen mukaan; kalibrointiparametri.
         '''
         if g < 3:
-            min_reduction=-0.01 # This is used to calibrate the modeled wages to match the observed wages
+            min_reduction=-0.04 # This is used to calibrate the modeled wages to match the observed wages
         else: # naisilla suurempi
-            min_reduction=-0.05 # This is used to calibrate the modeled wages to match the observed wages
+            min_reduction=-0.04 # This is used to calibrate the modeled wages to match the observed wages
 
         return min_reduction
 
@@ -4745,8 +4757,8 @@ class UnemploymentEnv_v12(gym.Env):
         '''
         Hyötyfunktion parametrit: työn haitat (kappa) sukupuolittain, palkka-alennusten nopeudet ja tilojen kappa-termit.
         '''
-        self.workfactor_m = 1.15 # 45
-        self.workfactor_w = 1.05 # 23
+        self.workfactor_m = 1.10 # 45
+        self.workfactor_w = 1.03 # 23
 
         self.max_reduction_sigma = 0.60
 
@@ -4758,13 +4770,13 @@ class UnemploymentEnv_v12(gym.Env):
         self.salary_const_svpaiva_over50 = np.array([0.30,0.25,0.20,0.30,0.25,0.20])*self.timestep # pitkällä svpäivärahalla muutos nopeaa fyysisissä töissä
         self.salary_const_svpaiva = np.array([0.225,0.225,0.20,0.225,0.225,0.20])*self.timestep # pitkällä svpäivärahalla muutos nopeaa fyysisissä töissä
         self.salary_const_down_men_30 = 0.0000*self.timestep # iän mukana osaaminen heikkenee
-        self.salary_const_down_men_40 = 0.0010*self.timestep # iän mukana osaaminen heikkenee
-        self.salary_const_down_men_50 = 0.0025*self.timestep # iän mukana osaaminen heikkenee
-        self.salary_const_down_men_60 = 0.0050*self.timestep # iän mukana osaaminen heikkenee
+        self.salary_const_down_men_40 = 0.0025*self.timestep # iän mukana osaaminen heikkenee
+        self.salary_const_down_men_50 = 0.0050*self.timestep # iän mukana osaaminen heikkenee
+        self.salary_const_down_men_60 = 0.0100*self.timestep # iän mukana osaaminen heikkenee
         self.salary_const_down_women_30 = 0.000*self.timestep # iän mukana osaaminen heikkenee
-        self.salary_const_down_women_40 = 0.0010*self.timestep # iän mukana osaaminen heikkenee
-        self.salary_const_down_women_50 = 0.0025*self.timestep # iän mukana osaaminen heikkenee
-        self.salary_const_down_women_60 = 0.0050*self.timestep # iän mukana osaaminen heikkenee
+        self.salary_const_down_women_40 = 0.0025*self.timestep # iän mukana osaaminen heikkenee
+        self.salary_const_down_women_50 = 0.0050*self.timestep # iän mukana osaaminen heikkenee
+        self.salary_const_down_women_60 = 0.0100*self.timestep # iän mukana osaaminen heikkenee
 
         # korotukset
         self.salary_const_up = 0.0275*self.timestep # työssäolo palauttaa ansioita tämän verran vuodessa
@@ -4777,53 +4789,53 @@ class UnemploymentEnv_v12(gym.Env):
 
         # miesten utiliteetti-parametrit
         if True:
-            self.men_mu_scale_kokoaika_before = 0.070 # how much penalty is associated with work increase with age after mu_age
-            self.men_mu_scale_kokoaika_after = 0.040 # how much penalty is associated with work increase with age after mu_age
-            self.men_mu_age  =  self.min_retirementage - 4.0
+            self.men_mu_scale_kokoaika_before = 0.050 # how much penalty is associated with work increase with age after mu_age
+            self.men_mu_scale_kokoaika_after = 0.060 # how much penalty is associated with work increase with age after mu_age
+            self.men_mu_age  =  self.min_retirementage - 3.0
         else:
             self.men_mu_scale_kokoaika_before = self.workfactor_m * 0.040 # how much penalty is associated with work increase with age after mu_age
             self.men_mu_scale_kokoaika_after = self.workfactor_m * 0.025 # how much penalty is associated with work increase with age after mu_age
             self.men_mu_age  =  self.min_retirementage - 10.0
 
         self.men_kappa_hoitovapaa = 0.040 # hyöty henkilölle hoitovapaalla olosta
-        self.men_kappa_under_3y = 0.000
+        self.men_kappa_under_3y = 0.010
         self.men_kappa_under_3y_single = 0.0840
         self.men_kappa_under_7y = 0.000
         self.men_kappa_under_7y_single = 0.0500
         self.men_kappa_ve = 0.0
         self.men_kappa_ve_spouse = 0.200
         self.men_kappa_pinkslip_young = -0.100
-        self.men_kappa_pinkslip_young_tmtuki = -0.150 # kuvaa sitä, että toimeentulotuessa huomioidaan varat (joita ei ole mallissa)
+        self.men_kappa_pinkslip_young_tmtuki = -0.200 # kuvaa sitä, että toimeentulotuessa huomioidaan varat (joita ei ole mallissa)
         self.men_kappa_pinkslip_middle = -0.150
         self.men_kappa_pinkslip_elderly = -0.075
-        self.men_kappa_pinkslip_putki = -0.800
-        self.men_kappa_param =  self.workfactor_m * np.array([-0.260, -0.300, -0.370, -0.550, -0.670, -1.100 ]) # np.array([-0.410, -0.450, -0.470, -0.500, -0.590, -1.650 ]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
+        self.men_kappa_pinkslip_putki = -0.300 # penalty siitä että jää suoraan työttömyydestä eläkkeelle
+        self.men_kappa_param =  self.workfactor_m * np.array([-0.260, -0.300, -0.350, -0.570, -0.690, -1.000 ]) # np.array([-0.410, -0.450, -0.470, -0.500, -0.590, -1.650 ]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
         self.men_kappa_breadwinner = 0.90 * self.men_kappa_param
         self.men_student_kappa_param = np.array([0.0, 0.0, 0.0, -100.0, -100.0, -100.0]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
 
         # naisten utiliteetti-parametrit
         if True:
             self.women_mu_scale_kokoaika_before = 0.050 # how much penalty is associated with work increase with age after mu_age
-            self.women_mu_scale_kokoaika_after = 0.060  # how much penalty is associated with work increase with age after mu_age
-            self.women_mu_age  =  self.min_retirementage - 4.0 
+            self.women_mu_scale_kokoaika_after = 0.100  # how much penalty is associated with work increase with age after mu_age
+            self.women_mu_age  =  self.min_retirementage - 3.0 
         else:
             self.women_mu_scale_kokoaika_before = self.workfactor_w * 0.045 # how much penalty is associated with work increase with age after mu_age
             self.women_mu_scale_kokoaika_after = self.workfactor_w * 0.030  # how much penalty is associated with work increase with age after mu_age
             self.women_mu_age  =  self.min_retirementage - 10.0 
 
-        self.women_kappa_hoitovapaa = 0.040
-        self.women_kappa_under_3y = 0.040
-        self.women_kappa_under_3y_single = 0.200
+        self.women_kappa_hoitovapaa = 0.150
+        self.women_kappa_under_3y = 0.080
+        self.women_kappa_under_3y_single = 0.250
         self.women_kappa_under_7y = 0.020
         self.women_kappa_under_7y_single = 0.100
         self.women_kappa_ve = 0.0
         self.women_kappa_ve_spouse = 0.2
         self.women_kappa_pinkslip_young = -0.100
-        self.women_kappa_pinkslip_young_tmtuki = -0.100 # kuvaa sitä, että toimeentulotuessa huomioidaan varat (joita ei ole mallissa)
-        self.women_kappa_pinkslip_middle = -0.100
+        self.women_kappa_pinkslip_young_tmtuki = -0.200 # kuvaa sitä, että toimeentulotuessa huomioidaan varat (joita ei ole mallissa)
+        self.women_kappa_pinkslip_middle = -0.090
         self.women_kappa_pinkslip_elderly = -0.050
-        self.women_kappa_pinkslip_putki = -0.800
-        self.women_kappa_param = self.workfactor_w * np.array([-0.250, -0.290, -0.380, -0.510, -0.650, -1.100]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
+        self.women_kappa_pinkslip_putki = -0.300 # penalty siitä että jää suoraan työttömyydestä eläkkeelle
+        self.women_kappa_param = self.workfactor_w * np.array([-0.250, -0.290, -0.360, -0.540, -0.670, -1.200]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
         self.women_kappa_breadwinner = 0.95 * self.women_kappa_param
         self.women_student_kappa_param = np.array([0.0, 0.0, 0.0, -100.0, -100.0, -100.0]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
 
@@ -4831,7 +4843,7 @@ class UnemploymentEnv_v12(gym.Env):
 
         # miesten ja naisten utiliteetti-parametrit
         self.kappa_student = 0.0
-        self.kappa_svpaivaraha = 0.5
+        self.kappa_svpaivaraha = -0.5
 
     def map_pt_kappa(self,pt_factor,nu,div):
         '''
@@ -5029,7 +5041,10 @@ class UnemploymentEnv_v12(gym.Env):
         elif employment_state in {8,10}:
             kappa = kappa_tyo
         elif employment_state in {0}:
-            kappa = kappa_pinkslip
+            if age > self.min_tyottputki_ika - self.apvkesto500:
+                kappa = kappa_pinkslip_putki 
+            else:
+                kappa = kappa_pinkslip
         elif employment_state in {4}:
             kappa = kappa_pinkslip_putki 
         elif employment_state in {13}:
@@ -5043,7 +5058,7 @@ class UnemploymentEnv_v12(gym.Env):
         elif employment_state == 12:
             kappa = self.kappa_student  # + kappa_tyo
         elif employment_state in {14}:
-            kappa = -self.kappa_svpaivaraha 
+            kappa = self.kappa_svpaivaraha 
         else: # states 3, 5, 6, 15
             kappa = 0 
 
@@ -5190,6 +5205,9 @@ class UnemploymentEnv_v12(gym.Env):
             elif key=='sv_onset_factor_63_65':
                 if value is not None:
                     self.sv_onset_factor_63_65=value
+            elif key=='tk_factor':
+                if value is not None:
+                    self.tk_factor=value
             elif key=='couple_equivalence_scale':
                 if value is not None:
                     self.couple_equivalence_scale=value
@@ -5518,32 +5536,32 @@ class UnemploymentEnv_v12(gym.Env):
         pink = pink
         wage_reduction = 0.0
         if employment_state==0: # työtön, ER
-            wage_reduction=self.rng_uniform(0.0,0.25)
+            wage_reduction=self.rng_uniform(0.0,0.20)
         elif employment_state==13: # työtön, tm-tuki
-            wage_reduction=self.rng_uniform(0.10,0.40) # 20-70
+            wage_reduction=self.rng_uniform(0.0,0.20) # 20-70
         elif employment_state==1:
             if group in {0,3}:
-                wage_reduction=self.rng_uniform(maxred,0.30) # 20-70
+                wage_reduction=self.rng_uniform(maxred,0.05) # 20-70
             else:
-                wage_reduction=self.rng_uniform(maxred,0.10) # 20-70
+                wage_reduction=self.rng_uniform(maxred,0.05) # 20-70
         elif employment_state in {5,6,7}:
             wage_reduction=self.rng_uniform(maxred,0.10) # 20-70
             pink=True
         elif employment_state==10: # Parttime
             if group in {0,3}:
-                wage_reduction=self.rng_uniform(maxred,0.30) # 20-70
+                wage_reduction=self.rng_uniform(maxred,0.10) # 20-70
             else:
                 wage_reduction=self.rng_uniform(maxred,0.10) # 20-70
         elif employment_state==12: # opiskelija
             if group in {0,3}:
-                wage_reduction=self.rng_uniform(0.0,0.20)
+                wage_reduction=self.rng_uniform(maxred,0.10)
             else:
-                wage_reduction=self.rng_uniform(0.0,0.40)
+                wage_reduction=self.rng_uniform(maxred,0.10)
         elif employment_state==11: # outsider
             if group in {0,3}:
-                wage_reduction=self.rng_uniform(0.10,0.50) # 15-50
+                wage_reduction=self.rng_uniform(0.0,0.25) # 15-50
             else:
-                wage_reduction=self.rng_uniform(0.0,0.20) # 15-50
+                wage_reduction=self.rng_uniform(0.0,0.25) # 15-50
         elif employment_state==3:
             wage_reduction=0.60
         elif employment_state==2:

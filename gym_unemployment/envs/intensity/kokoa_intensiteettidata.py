@@ -27,17 +27,15 @@ for y in range(2018,2027):
         wv=openpyxl.load_workbook(os.path.join(DIR,fn),data_only=True)
         dv=wv['data']['G3'].value
         ws=out.create_sheet(f'{y} {sex}')
-        head=['ikä']+[c for c,_ in COLS]+list(MUUT[sex])+['opiskelu_lisävirta_ulos','syntyneet','naisia']
+        head=['ikä']+[c for c,_ in COLS]+list(MUUT[sex])+['opiskelu_lisävirta_ulos']+(['syntyneet'] if sex=='naiset' else [])
         ws.append(head)
         for i,a in enumerate(AGES):
             r=5+i
             row=[a]+[num(wv['data'][f'{c}{r}'].value) for _,c in COLS]
             row+=[num(wv['muut data'][f'{c}{2+i}'].value) for c in MUUT[sex].values()]
             row.append(num(wv['armyopiskelija v2'][f'S{r}'].value) if r<=54 else None)
-            if a<=54:
-                row+= [num(wv['syntyneet'][f'D{3+i}'].value), num(wv['syntyneet'][f'E{3+i}'].value)]
-            else:
-                row+=[None,None]
+            if sex=='naiset':
+                row.append(num(wv['syntyneet'][f'D{3+i}'].value) if a<=54 else None)
             ws.append(row)
         for c in ws[1]: c.font=Font(bold=True)
         j2f=wf['tkmalli3']['J2'].value; j2v=wv['tkmalli3']['J2'].value
@@ -54,8 +52,8 @@ kuvaus=[
  ('väestö ... työkyvyttömät','lukumäärät 31.12., Tilastokeskus työssäkäynti (työkirjan data-välilehti D,F,G,H,I,J,K,L,M)'),
  ('kht_osuus, vv_osuus, sv_osuus','osuudet väestöstä: vanhempainvapaalla työvoiman ulkopuolella, vanhempainvapaalla työvoimassa, sairauspäivärahalla (muut data -välilehti)'),
  ('opiskelu_lisävirta_ulos','opiskelijoiden peruslisävirta ulos (armyopiskelija v2!S), ikä 18-67'),
- ('syntyneet','elävänä syntyneet äidin iän mukaan (syntyneet!D), ikä 18-54'),
- ('naisia','syntyvyyden nimittäjä: naisten lukumäärä (syntyneet!E; naisten työkirjoissa väestö - työkyvyttömät)'),
+ ('syntyneet','elävänä syntyneet äidin iän mukaan (syntyneet!D), ikä 18-54; vain naiset-välilehdillä'),
+ ('syntyvyyden nimittäjä','saman vuoden naiset-välilehden väestö - työkyvyttömät (myös miesten välilehtien syntyneille)'),
  ('puuttuvat','Tilastokeskuksen puuttuva tieto "-" (naisten työkyvyttömät 66-70 v.) ja tyhjät solut on tallennettu nollina'),
  ('',),
  ('Välilehti parametrit',),

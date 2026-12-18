@@ -25,10 +25,10 @@ Opiskelijat (oletus, mallin_poistumat, 10.12.2026):
     osuuksien mukaan. Sama sääntö naisille (naisten työkirjassa ei ole v3-välilehteä).
   - ulosvirrasta vähennetään mallin mitatut muut poistumat (välilehti mallin_poistumat, mallin_poistumat.py)
     kilpailevana riskinä Excelin vähennyksen sijaan; muuta sovitusta ulosvirtaan ei tehdä
-  - kevään valmistumiset (ikä noin 18,4-19,4) osuvat datan ikävuosien 18 ja 19 rajalle, joten kuten mallissa
-    (rates.scale_rates, student=True, split18) 18-vuotiaiden siirtymistä osuus JAKO18 tapahtuu ikävuonna 18 ja loput
-    ikävuonna 19. Ryhmän opiskelijaosuus 18,0-vuotiaana ('opiskelija 18.0 osuus ryhmä',
-    rates.get_student_share18_v12) sovitetaan neljännesvuosittaisella kohorttiketjulla niin, että osuuden keskiarvo
+  - virrat ovat osuuksien muutoksia vuoden lopun ikävuodesta a ikävuoteen a+1 eli tapahtuvat tarkoissa iissä
+    a+0,5...a+1,5; malli siirtää ne puoli vuotta myöhemmäksi (rates.scale_rates, shift_half; opiskelijat ja
+    outsiderit), esim. kevään valmistumiset (ikä noin 18,4-19,4) jakautuvat ikävuosille 18 ja 19. Ryhmän
+    opiskelijaosuus 18,0-vuotiaana ('opiskelija 18.0 osuus ryhmä', rates.get_student_share18_v12) sovitetaan neljännesvuosittaisella kohorttiketjulla niin, että osuuden keskiarvo
     ikävuonna 18 vastaa ryhmän tavoitetta
   - työvoiman ulkopuolisten ulosvirrasta vähennetään vastaavasti mallin mitatut muut poistumat (sarakkeet
     {sukupuoli}_outsider) kilpailevana riskinä tk- ja vanhempainvapaavähennyksen sijaan
@@ -66,7 +66,6 @@ RYHMAKATTO = 0.9                     # armyopiskelija v3: ryhmän opiskelijaosuu
 RYHMA_SISAAN_MAX = 0.5               # ryhmän peruslisävirran sisäänvirta enintään (pieni pohja, osuus lähellä kattoa)
 RYHMA_ULOS_MAX = 0.95                # ryhmän kokonaispoistuma enintään vuodessa
 RYHMA_OSUUS_MIN = 0.005              # tätä pienemmällä ryhmän osuudella ulosvirta = sukupuolen ulosvirta
-JAKO18 = 0.5                         # osuus 18-vuotiaiden siirtymistä ikävuonna 18 (rates.Rates.STUDENT_SPLIT18)
 
 
 # muut-csv:n sarakkeet (get_muut) -> intensiteettidata.xlsx:n sarakkeet
@@ -126,6 +125,7 @@ class Intensiteetit:
 
     def lue(self, vuosi: int, sukupuoli: str) -> pd.DataFrame:
         df = pd.read_excel(self.datafile, sheet_name=f'{vuosi} {sukupuoli}')
+        df = df[df['ikä'].notna()].reset_index(drop=True)  # välilehdellä voi olla ikää 70 vanhempien rivejä ilman ikää
         assert list(df['ikä']) == list(range(MIN_AGE, MAX_AGE + 1)), 'ikärivit 18-70 puuttuvat'
         return df
 
@@ -193,11 +193,14 @@ class Intensiteetit:
         return J
 
     @staticmethod
-    def syntyneet(df: pd.DataFrame) -> np.ndarray:
-        '''Syntyvyys: elävänä syntyneet / naisia äidin iän mukaan (ikä 18-54, muuten 0).'''
+    def syntyneet(naiset: pd.DataFrame) -> np.ndarray:
+        '''Syntyvyys: elävänä syntyneet / (naiset - työkyvyttömät naiset) äidin iän mukaan (ikä 18-54, muuten 0).
+        Syntyneet ja nimittäjä luetaan saman vuoden naiset-välilehdeltä myös miesten intensiteeteissä
+        (miesten välilehdillä ei ole syntyneitä).'''
         F = np.zeros(N_AGES)
         k = BIRTH_MAX_AGE - MIN_AGE + 1
-        F[:k] = df['syntyneet'].to_numpy(float)[:k] / df['naisia'].to_numpy(float)[:k]
+        nimittaja = naiset['väestö'].to_numpy(float)[:k] - naiset['työkyvyttömät'].to_numpy(float)[:k]
+        F[:k] = naiset['syntyneet'].to_numpy(float)[:k] / nimittaja
         return F
 
     @staticmethod
@@ -269,15 +272,15 @@ class Intensiteetit:
         return np.clip(ulos, 0.0, 1.0)
 
     @staticmethod
-    def jaa18(p: np.ndarray, jako: float = JAKO18) -> np.ndarray:
+    def siirra(p: np.ndarray) -> np.ndarray:
         '''
-        Vuosittaiset todennäköisyydet mallin ajoitukseen (rates.scale_rates, student=True, split18): ikävuonna 18
-        1-(1-p18)^jako, ikävuonna 19 1-(1-p18)^(1-jako)(1-p19), muut ennallaan.
+        Vuosittaiset todennäköisyydet mallin ajoitukseen (rates.scale_rates, shift_half): virta G[a]->G[a+1] tapahtuu
+        tarkoissa iissä a+0,5...a+1,5, joten ikävuonna a 1-sqrt((1-p[a-1])(1-p[a])) ja ikävuonna 18 1-sqrt(1-p18).
         '''
         q = 1 - np.clip(np.array(p, dtype=float), 0.0, 1.0)
-        out = 1 - q
-        out[0] = 1 - q[0] ** jako
-        out[1] = 1 - q[0] ** (1 - jako) * q[1]
+        out = np.empty_like(q)
+        out[0] = 1 - np.sqrt(q[0])
+        out[1:] = 1 - np.sqrt(q[:-1] * q[1:])
         return out
 
     @classmethod
@@ -286,12 +289,12 @@ class Intensiteetit:
         '''
         Opiskelijaosuuden keskiarvo kunkin ikävuoden aikana, kun osuus 18,0-vuotiaana on S0, opiskelusta poistutaan
         ulosvirtana (ulos) ja muihin tiloihin (muu, kilpaileva riski) ja sisään tullaan pohjasta (osuus pohja).
-        Vuosittaiset todennäköisyydet toteutuvat neljännesvuosittain; ulos- ja sisäänvirta mallin 18/19-ajoituksella
-        (jaa18).
+        Vuosittaiset todennäköisyydet toteutuvat neljännesvuosittain; ulos- ja sisäänvirta mallin ajoituksella
+        (siirra, puoli vuotta myöhemmäksi). Muut poistumat on mitattu mallista mallin iillä, joten niitä ei siirretä.
         '''
         n = int(round(1 / timestep))
-        poistuma = 1 - (1 - cls.jaa18(ulos)) * (1 - np.asarray(muu, dtype=float))
-        sis = cls.jaa18(sisaan)
+        poistuma = 1 - (1 - cls.siirra(ulos)) * (1 - np.asarray(muu, dtype=float))
+        sis = cls.siirra(sisaan)
         S, ka = S0, np.zeros(len(poistuma))
         for a in range(len(poistuma)):
             e = 1 - (1 - poistuma[a]) ** timestep
@@ -360,7 +363,7 @@ class Intensiteetit:
         df = self.lue(vuosi, sukupuoli)
         o = self.osuudet(df)
         tk = self.tkmalli3(o, self.parametri(vuosi, sukupuoli, 'tk_kerroin'), sukupuoli)
-        synt = self.syntyneet(df)
+        synt = self.syntyneet(df if sukupuoli == 'naiset' else self.lue(vuosi, 'naiset'))
         if sukupuoli == 'miehet':
             vanhvapaa = synt * self.parametri(vuosi, sukupuoli, 'miesten_osallistumiskerroin')
         else:
