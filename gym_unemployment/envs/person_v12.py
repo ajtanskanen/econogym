@@ -73,6 +73,7 @@ class Person:
 
     # askeleen sisäiset liput
     moved: bool = False                      # pakotettu siirtymä tehty tällä askeleella
+    eroamiskarenssi: bool = False            # työstä eroamisen karenssi alkoi tällä askeleella (ei tilavektorissa)
 
     # tilahistoria (ei tilavektorissa; viittaus ympäristön Infostate_v12-olioon)
     hist: Optional[PersonHistory] = None
