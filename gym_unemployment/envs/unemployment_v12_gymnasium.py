@@ -1199,10 +1199,11 @@ class UnemploymentEnv_v12(gym.Env):
                 p[alku+'saa_ansiopaivarahaa'] = 1
                 p[alku+'tyottomyyden_kesto'] = 12*21.5*(used_unemp_benefit-self.timestep)
 
-                if irtisanottu<1 and karenssia_jaljella>0:
+                if karenssia_jaljella>0:
                     #p[alku+'saa_ansiopaivarahaa'] = 0
                     p[alku+'omavastuukerroin'] = max(0,1.0 - karenssia_jaljella/self.timestep)
-                    p[alku+'toimeentulotuki_vahennys'] = max(p[alku+'toimeentulotuki_vahennys'],self.karenssi_tt_vahennys(karenssia_jaljella,time_in_state))
+                    if irtisanottu<1: # toimeentulotuen alennus vain eroamisen karenssista
+                        p[alku+'toimeentulotuki_vahennys'] = max(p[alku+'toimeentulotuki_vahennys'],self.karenssi_tt_vahennys(min(karenssia_jaljella,self.karenssi_kesto),time_in_state))
                     #p[alku+'tyoton'] = 0
 
                 p[alku+'tyoelake'] = tyoelake/12 # ove
@@ -1229,9 +1230,10 @@ class UnemploymentEnv_v12(gym.Env):
                 else:
                     p[alku+'toimeentulotuki_vahennys'] = 0
 
-                if irtisanottu<1 and karenssia_jaljella>0: # korvaukseton määräaika myös työmarkkinatuelle
+                if karenssia_jaljella>0: # korvaukseton määräaika ja odotusaika myös työmarkkinatuelle (myös irtisanotulle)
                     p[alku+'omavastuukerroin'] = max(0,1.0 - karenssia_jaljella/self.timestep)
-                    p[alku+'toimeentulotuki_vahennys'] = max(p[alku+'toimeentulotuki_vahennys'],self.karenssi_tt_vahennys(karenssia_jaljella,time_in_state))
+                    if irtisanottu<1: # toimeentulotuen alennus vain eroamisen karenssista, ei odotusajasta
+                        p[alku+'toimeentulotuki_vahennys'] = max(p[alku+'toimeentulotuki_vahennys'],self.karenssi_tt_vahennys(min(karenssia_jaljella,self.karenssi_kesto),time_in_state))
             else:
                 p[alku+'tyoton'] = 0 # ei oikeutta työttömyysturvaan
                 p[alku+'t'] = 0
@@ -2343,13 +2345,19 @@ class UnemploymentEnv_v12(gym.Env):
         else:
             return unempwage
 
-    def move_to_unemp(self, p: Person, age: float, has_spouse: bool, estäväetuus: bool = False, tulee_tyosta: bool = False) -> None:
+    def move_to_unemp(self, p: Person, age: float, has_spouse: bool, estäväetuus: bool = False, tulee_tyosta: bool = False,
+                      eroamiskarenssi: bool = True) -> None:
         '''
         Siirtymä työttämyysturvalle
 
         p.pinkslip: työnantaja irtisanoi -> ei karenssia
         tulee_tyosta: siirtymä tulee työstä (tilat 1, 10). Jos ei irtisanottu, työstä eroaminen antaa
             karenssin, vaikka ansiopäiväraha olisi jo alkanut (alkanut_ansiosidonnainen)
+        eroamiskarenssi: False, jos siirtymä ei ole työstä eroamista (ei työsuhdetta tai työllistyminen ei
+            onnistunut). Poistaa vain eroamisen karenssin; jäljellä oleva odotusaika säilyy.
+        p.karenssia_jaljella sisältää sekä eroamisen karenssin että työmarkkinatuen odotusajan. Odotusaika
+        kuluu työttömänä ja töissä, joten sitä voi olla jäljellä palattaessa. p.eroamiskarenssi kertoo
+        etuuslaskennalle, alkoiko eroamisen karenssi tällä askeleella (toimeentulotuen alennus).
         Päivittää henkilön p paikallaan.
         '''
         p.basis_wage=0
@@ -2390,13 +2398,14 @@ class UnemploymentEnv_v12(gym.Env):
 
                 if jaljella: # jos ei kassanjäsen, ei voi olla jäljellä
                     p.empstate = 0 # siirto ansiosidonnaiselle
-                    if p.karenssia_jaljella < 0.01:
-                        # ansiopäivärahassa ei odotusaikaa eikä koulutusvaatimusta; vain eroamisen karenssi
-                        if p.pinkslip>0 or (p.alkanut_ansiosidonnainen>0 and not tulee_tyosta): # muuten ei oikeutta ansiopäivärahaan karenssin vuoksi
-                            p.used_unemp_benefit += self.timestep
-                            p.karenssia_jaljella = 0.0
-                        else:
-                            p.karenssia_jaljella = self.karenssi_kesto # työstä eroaminen ilman pätevää syytä
+                    # ansiopäivärahassa ei odotusaikaa eikä koulutusvaatimusta; vain eroamisen karenssi.
+                    # Mahdollinen jäljellä oleva työmarkkinatuen odotusaika ei siirry ansiopäivärahalle.
+                    if p.pinkslip>0 or not eroamiskarenssi or (p.alkanut_ansiosidonnainen>0 and not tulee_tyosta): # muuten ei oikeutta ansiopäivärahaan karenssin vuoksi
+                        p.used_unemp_benefit += self.timestep
+                        p.karenssia_jaljella = 0.0
+                    else:
+                        p.karenssia_jaljella = self.karenssi_kesto # työstä eroaminen ilman pätevää syytä
+                        p.eroamiskarenssi = True
                     p.alkanut_ansiosidonnainen = True
                 else: # kassan jäsen, mutta päivät loppu
                     if self.include_putki and age >= self.min_tyottputki_ika and p.tyoura >= self.tyohistoria_tyottputki:
@@ -2415,9 +2424,11 @@ class UnemploymentEnv_v12(gym.Env):
                 p.empstate = 13 # siirto työmarkkinatuelle
                 p.alkanut_ansiosidonnainen = False
                 p.unempwage_basis=0
-                if p.karenssia_jaljella<0.01:
-                    karenssi = 0.0 if p.pinkslip>0 else self.karenssi_kesto # työstä eroaminen ilman pätevää syytä
-                    p.karenssia_jaljella = max(karenssi,self.comp_tmtuki_odotusaika(p.humancapital,p.is_spouse))
+                eroaa = eroamiskarenssi and not p.pinkslip # työstä eroaminen ilman pätevää syytä
+                karenssi = self.karenssi_kesto if eroaa else 0.0
+                p.eroamiskarenssi = eroaa
+                # jäljellä oleva odotusaika, uusi eroamisen karenssi ja (ensimmäisellä kerralla) odotusaika kulkevat rinnakkain
+                p.karenssia_jaljella = max(p.karenssia_jaljella,karenssi,self.comp_tmtuki_odotusaika(p.humancapital,p.is_spouse))
 
             #time_in_state=0
             p.paid_wage=0
@@ -2454,7 +2465,8 @@ class UnemploymentEnv_v12(gym.Env):
         '''
         p.empstate = 11 # switch
         p.tis = self.timestep
-        p.pinkslip,p.paid_wage,p.basis_wage,p.karenssia_jaljella = False,0,0,0  # karenssi jos siirtyy työttömäksi
+        p.pinkslip,p.paid_wage,p.basis_wage = False,0,0  # karenssi jos siirtyy työttömäksi
+        # karenssia_jaljella (odotusaika) säilyy: ei kulu työvoiman ulkopuolella
         p.until_outsider = self.comp_time_to_outsider(p.empstate,age,p.g,puoliso)
 
         if not p.moved:
@@ -3075,7 +3087,10 @@ class UnemploymentEnv_v12(gym.Env):
         Pysy tilassa töissä (1)
         '''
         p.tis += self.timestep
-        p.karenssia_jaljella=0
+        
+        # karenssi kuluu töissä
+        p.karenssia_jaljella = max(0,p.karenssia_jaljella-self.timestep)
+
         if sattuma[1]<self.pinkslip_prob(p.g,intage,p.prefnoise,1):
             if age<self.min_retirementage:
                 p.pinkslip = True
@@ -3203,7 +3218,7 @@ class UnemploymentEnv_v12(gym.Env):
         henkilö siirtyy työttömäksi ilman karenssia.
         '''
         #exit_prb=np.random.uniform(0,80_000)
-        p.karenssia_jaljella=0
+        #p.karenssia_jaljella=0
         if p.tis >= self.aitiysvapaa_kesto or sattuma[5] < self.aitiysvapaa_pois:
             if p.tis >= self.aitiysvapaa_kesto and sattuma[7] < self.nainen_jatkaa_kotihoidontuelle:
                 action = 3
@@ -3223,9 +3238,7 @@ class UnemploymentEnv_v12(gym.Env):
 
             p.pinkslip = False # karenssi, jos eroaa
             if action == 0:
-                self.move_to_unemp(p, age, has_spouse)
-                if ei_tyosuhdetta: # ei työpaikkaa, josta erota -> ei karenssia
-                    p.karenssia_jaljella = 0
+                self.move_to_unemp(p, age, has_spouse, eroamiskarenssi=not ei_tyosuhdetta) # ei työpaikkaa, josta erota -> ei eroamisen karenssia
             elif action == 1: #
                 self.move_to_fulltime(p, age)
             elif action in (2,3): #
@@ -3247,7 +3260,7 @@ class UnemploymentEnv_v12(gym.Env):
         Pysy tilassa isyysvapaa (6). Vapaan päättyessä työsuhteessa oleva voi palata suoraan työhön;
         ilman työsuhdetta työllistyminen kuten äitiysvapaalla (työttömien todennäköisyydet, ei karenssia).
         '''
-        p.karenssia_jaljella=0
+        #p.karenssia_jaljella=0
         if p.tis >= self.isyysvapaa_kesto:
             p.until_outsider = self.comp_time_to_outsider(6,age,p.g,has_spouse,prefnoise=p.prefnoise) # state 6 is not 11
             p.until_student = self.comp_time_to_study(0,age,p.g)
@@ -3267,9 +3280,7 @@ class UnemploymentEnv_v12(gym.Env):
 
             p.pinkslip = False # karenssi, jos eroaa
             if action == 0:
-                self.move_to_unemp(p, age, bool(has_spouse))
-                if ei_tyosuhdetta: # ei työpaikkaa, josta erota -> ei karenssia
-                    p.karenssia_jaljella = 0
+                self.move_to_unemp(p, age, bool(has_spouse), eroamiskarenssi=not ei_tyosuhdetta) # ei työpaikkaa, josta erota -> ei eroamisen karenssia
             elif action == 1: #
                 # ei vaikutusta palkkaan
                 self.move_to_fulltime(p, age)
@@ -3294,7 +3305,9 @@ class UnemploymentEnv_v12(gym.Env):
         työttömien työllistymistodennäköisyydellä, muuten henkilö siirtyy työttömäksi ilman karenssia.
         Työttömäksi jääminen työsuhteesta on työstä eroamista (karenssi).
         '''
-        p.karenssia_jaljella=0
+
+        # karenssi ei kulu kotihoidontuella
+        #p.karenssia_jaljella = max(0,p.karenssia_jaljella-self.timestep)
 
         if (action == 0) and (p.tis>self.kht_kesto or children_under3<1) and not self.perustulo: # jos etuus loppuu ja yritys jäädä etuudelle, siirtymä satunnaisesti
             if self.randomness:
@@ -3329,9 +3342,7 @@ class UnemploymentEnv_v12(gym.Env):
             p.tyoelake_maksussa = p.tyoelake_maksussa*self.elakeindeksi
         elif action in (1,4): #
             p.pinkslip = False # karenssia
-            self.move_to_unemp(p, age, bool(has_spouse))
-            if ei_tyosuhdetta or pakotettu: # ei työpaikkaa, josta erota -> ei karenssia
-                p.karenssia_jaljella = 0
+            self.move_to_unemp(p, age, bool(has_spouse), eroamiskarenssi=not (ei_tyosuhdetta or pakotettu)) # ei työpaikkaa, josta erota -> ei eroamisen karenssia
         elif action == 2: # töihin
             self.move_to_fulltime(p, age)
         elif action == 3: # osa-aikatöihin
@@ -3460,7 +3471,10 @@ class UnemploymentEnv_v12(gym.Env):
         '''
 
         p.tis += self.timestep
-        p.karenssia_jaljella=0
+
+        # karenssi kuluu töissä
+        p.karenssia_jaljella = max(0,p.karenssia_jaljella-self.timestep)
+        #p.karenssia_jaljella=0
 
         # irtisanominen
         if sattuma[1]<self.pinkslip_prob(p.g,intage,p.prefnoise,0):
@@ -3514,7 +3528,8 @@ class UnemploymentEnv_v12(gym.Env):
         '''
         Pysy tilassa työvoiman ulkopuolella (11)
         '''
-        p.karenssia_jaljella=0
+        # karenssi ei kulu outsiderina
+        #p.karenssia_jaljella=0
 
         if age >= 75: #self.max_retirementage:
             self.move_to_retirement(p, age, p.unemp_after_ra, all_acc=True, scale_acc=True, has_spouse=has_spouse)
@@ -3635,22 +3650,20 @@ class UnemploymentEnv_v12(gym.Env):
                         self.move_to_kht(p, age)
                     else:
                         #pinkslip = True  # ei karenssia
-                        self.move_to_unemp(p, age, has_spouse, tulee_tyosta=tyosuhde)
+                        self.move_to_unemp(p, age, has_spouse, tulee_tyosta=tyosuhde, eroamiskarenssi=tyosuhde and not pakotettu)
                 elif action == 2: #
                     #pinkslip = True  # ei karenssia
-                    self.move_to_unemp(p, age, has_spouse, tulee_tyosta=tyosuhde)
+                    self.move_to_unemp(p, age, has_spouse, tulee_tyosta=tyosuhde, eroamiskarenssi=tyosuhde and not pakotettu)
                 elif action == 4:
                     if age >= self.min_retirementage:
                         self.move_to_retirement(p, age, p.unemp_after_ra, all_acc=True, scale_acc=True, has_spouse=has_spouse)
                     else:
                         #pinkslip = True # ei karenssia
-                        self.move_to_unemp(p, age, has_spouse, tulee_tyosta=tyosuhde)
+                        self.move_to_unemp(p, age, has_spouse, tulee_tyosta=tyosuhde, eroamiskarenssi=tyosuhde and not pakotettu)
                 elif action == 1: #
                     self.move_to_parttime(p, age)
                 else:
                     print('error 19: ',action)
-                if p.empstate in {0,4,13} and (pakotettu or not tyosuhde):
-                    p.karenssia_jaljella = 0 # ei eroa työstä
                 p.until_disab = self.comp_until_disab(p.g,age,p.empstate)
 
 
@@ -3715,8 +3728,9 @@ class UnemploymentEnv_v12(gym.Env):
                                 puoliso,s.empstate,s.pt_action,puoliso_palkka,s.kansanelake,s.tyoelake_maksussa,spouse_benefitbasis,
                                 s.tis,m.used_unemp_benefit,s.used_unemp_benefit,
                                 m.g,s.g,potential_wage=pot_wage,potential_spouse_wage=pot_spouse_wage,
-                                irtisanottu=m.pinkslip,karenssia_jaljella=m.karenssia_jaljella,
-                                puoliso_irtisanottu=s.pinkslip,puoliso_karenssia_jaljella=s.karenssia_jaljella,
+                                # irtisanottu=1: ei eroamisen karenssia tällä askeleella (toimeentulotuen alennus)
+                                irtisanottu=int(not m.eroamiskarenssi),karenssia_jaljella=m.karenssia_jaljella,
+                                puoliso_irtisanottu=int(not s.eroamiskarenssi),puoliso_karenssia_jaljella=s.karenssia_jaljella,
                                 unempwage_basis=m.unempwage_basis,puoliso_unempwage_basis=s.unempwage_basis,
                                 kassanjasen=kassanjasen,unempwage=m.unempwage,puoliso_unempwage=s.unempwage)
 
@@ -4757,7 +4771,7 @@ class UnemploymentEnv_v12(gym.Env):
         '''
         Hyötyfunktion parametrit: työn haitat (kappa) sukupuolittain, palkka-alennusten nopeudet ja tilojen kappa-termit.
         '''
-        self.workfactor_m = 1.10 # 45
+        self.workfactor_m = 1.08 # 45
         self.workfactor_w = 1.03 # 23
 
         self.max_reduction_sigma = 0.60
@@ -4797,7 +4811,7 @@ class UnemploymentEnv_v12(gym.Env):
             self.men_mu_scale_kokoaika_after = self.workfactor_m * 0.025 # how much penalty is associated with work increase with age after mu_age
             self.men_mu_age  =  self.min_retirementage - 10.0
 
-        self.men_kappa_hoitovapaa = 0.040 # hyöty henkilölle hoitovapaalla olosta
+        self.men_kappa_hoitovapaa = 0.030 # hyöty henkilölle hoitovapaalla olosta
         self.men_kappa_under_3y = 0.010
         self.men_kappa_under_3y_single = 0.0840
         self.men_kappa_under_7y = 0.000
@@ -4831,10 +4845,10 @@ class UnemploymentEnv_v12(gym.Env):
         self.women_kappa_ve = 0.0
         self.women_kappa_ve_spouse = 0.2
         self.women_kappa_pinkslip_young = -0.100
-        self.women_kappa_pinkslip_young_tmtuki = -0.200 # kuvaa sitä, että toimeentulotuessa huomioidaan varat (joita ei ole mallissa)
+        self.women_kappa_pinkslip_young_tmtuki = -0.250 # kuvaa sitä, että toimeentulotuessa huomioidaan varat (joita ei ole mallissa)
         self.women_kappa_pinkslip_middle = -0.090
         self.women_kappa_pinkslip_elderly = -0.050
-        self.women_kappa_pinkslip_putki = -0.300 # penalty siitä että jää suoraan työttömyydestä eläkkeelle
+        self.women_kappa_pinkslip_putki = -0.150 # penalty siitä että jää suoraan työttömyydestä eläkkeelle
         self.women_kappa_param = self.workfactor_w * np.array([-0.250, -0.290, -0.360, -0.540, -0.670, -1.200]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
         self.women_kappa_breadwinner = 0.95 * self.women_kappa_param
         self.women_student_kappa_param = np.array([0.0, 0.0, 0.0, -100.0, -100.0, -100.0]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
