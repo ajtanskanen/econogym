@@ -374,6 +374,7 @@ class UnemploymentEnv_v12(gym.Env):
         self.ansiopvraha_toe: float=0.5 # = 6kk
         self.toimeentulotuki_karenssialennus_alkaen: int=2026 # 1.2.2026 alkaen toimeentulotuen perusosaa voi alentaa karenssin ajalta
         self.karenssi_kesto: float=45/365 # työstä eroamisen korvaukseton määräaika 45 pv (TTL 2a:1, työsuhde > 5 pv)
+        self.omavastuuaika: float=7 # ansiopäivärahan omavastuuaika, maksupäivää kerran enimmäisajan alussa
         # työmarkkinatuen odotusaika 21 viikkoa (TTL 7:4): vain ilman ammatillista koulutusta, iästä riippumatta,
         # kerran; ei koske ansiopäivärahaa. Koulutuksen korvike: opiskeluaika humancapital (vuotta).
         self.tmtuki_odotusaika: float=21/52
@@ -526,16 +527,18 @@ class UnemploymentEnv_v12(gym.Env):
                 self.min_toewage=844*12*self.salaryinflationfactor/self.salaryinflation[2019-2018]/2 # vuoden 2019 luku tilanteessa, jossa ei tessiä
                 self.min_halftoewage=422*12*self.salaryinflationfactor/self.salaryinflation[2019-2018]/2 # vuoden 2019 luku tilanteessa, jossa ei tessiä
             else:
-                self.min_toewage=930*12*self.salaryinflationfactor/self.salaryinflation[2024-2018]/2 # vuoden 2024 luku 
-                self.min_halftoewage=0.5*930*12*self.salaryinflationfactor/self.salaryinflation[2024-2018]/2 # vuoden 2024 luku 
+                # 2024-: kalenterikuukausi, jona palkka >= 930 € (puolikas 465-929 €); euromäärää ei ole indeksoitu 2024-2026
+                self.min_toewage=930*12
+                self.min_halftoewage=465*12
         else:
             self.max_toe=28/12
             if self.year < 2024:
                 self.min_toewage=1211*12*self.salaryinflationfactor/self.salaryinflation[2019-2018]/2 # vuoden 2019 luku tilanteessa, jossa ei tessiä
                 self.min_halftoewage=800*12*self.salaryinflationfactor/self.salaryinflation[2019-2018]/2 # vuoden 2019 luku tilanteessa, jossa ei tessiä
             else:
-                self.min_toewage=930*12*self.salaryinflationfactor/self.salaryinflation[2024-2018]/2 # vuoden 2024 luku 
-                self.min_halftoewage=0.5*930*12*self.salaryinflationfactor/self.salaryinflation[2024-2018]/2 # vuoden 2024 luku 
+                # 2024-: kalenterikuukausi, jona palkka >= 930 € (puolikas 465-929 €); euromäärää ei ole indeksoitu 2024-2026
+                self.min_toewage=930*12
+                self.min_halftoewage=465*12
 
         self.setup_unempdays_left(porrastus = self.porrasta_toe)
 
@@ -1117,6 +1120,28 @@ class UnemploymentEnv_v12(gym.Env):
 
         self.initial_p = p
 
+    def ansiopaivaraha_jaksokertoimet(self,kesto_alussa: float) -> Tuple[float,float]:
+        '''
+        Ansiopäivärahan porrastus- ja omavastuukerroin neljännekselle, jonka alussa päivärahaa on maksettu
+        kesto_alussa päivää (p['tyottomyyden_kesto']).
+
+        Porrastus (TTL, 2.9.2024 alkaen): 40 päivän jälkeen 80 %, 170 päivän jälkeen 75 % ansiopäivärahasta.
+        Neljänneksen kerroin on päivillä painotettu keskiarvo, jotta porras ei osu koko neljännekselle kerralla.
+        Omavastuuaika: 7 päivää kerran enimmäisajan alussa, eli neljänneksellä, jonka alussa kesto on 0.
+        Palauttaa (ansiokerroin tai None ennen vuotta 2024, omavastuukerroin).
+        '''
+        D = 21.5*12*self.timestep # maksupäiviä neljänneksellä
+        if kesto_alussa < 0: # karenssineljännes ennen ensimmäistä maksettua neljännestä
+            return None,1.0
+        omavastuu = 1.0 - self.omavastuuaika/D if kesto_alussa < 1e-6 else 1.0
+        if self.year < 2024:
+            return None,omavastuu
+        a,b = kesto_alussa,kesto_alussa+D
+        n100 = max(0.0,min(b,40.0)-a)
+        n80 = max(0.0,min(b,170.0)-max(a,40.0))
+        n75 = max(0.0,b-max(a,170.0))
+        return (n100+0.8*n80+0.75*n75)/D,omavastuu
+
     def karenssi_tt_vahennys(self,karenssia_jaljella: float,time_in_state: float) -> float:
         '''
         Toimeentulotuen perusosan alennus karenssin ajalta (1.2.2026 alkaen): 20 % ensimmäiseltä
@@ -1159,6 +1184,7 @@ class UnemploymentEnv_v12(gym.Env):
         p[alku+'vakiintunutpalkka'] = 0
 
         p[alku+'tyottomyyden_kesto'] = 0
+        p[alku+'ansiokerroin'] = None # None: benefits laskee porrastuksen kestosta
         p[alku+'isyysvapaalla'] = 0
         p[alku+'aitiysvapaalla'] = 0
         p[alku+'kotihoidontuella'] = 0
@@ -1198,10 +1224,11 @@ class UnemploymentEnv_v12(gym.Env):
                 p[alku+'vakiintunutpalkka'] = benefitbasis/12
                 p[alku+'saa_ansiopaivarahaa'] = 1
                 p[alku+'tyottomyyden_kesto'] = 12*21.5*(used_unemp_benefit-self.timestep)
+                p[alku+'ansiokerroin'],p[alku+'omavastuukerroin'] = self.ansiopaivaraha_jaksokertoimet(p[alku+'tyottomyyden_kesto'])
 
                 if karenssia_jaljella>0:
                     #p[alku+'saa_ansiopaivarahaa'] = 0
-                    p[alku+'omavastuukerroin'] = max(0,1.0 - karenssia_jaljella/self.timestep)
+                    p[alku+'omavastuukerroin'] *= max(0,1.0 - karenssia_jaljella/self.timestep)
                     if irtisanottu<1: # toimeentulotuen alennus vain eroamisen karenssista
                         p[alku+'toimeentulotuki_vahennys'] = max(p[alku+'toimeentulotuki_vahennys'],self.karenssi_tt_vahennys(min(karenssia_jaljella,self.karenssi_kesto),time_in_state))
                     #p[alku+'tyoton'] = 0
@@ -1258,6 +1285,7 @@ class UnemploymentEnv_v12(gym.Env):
                 p[alku+'vakiintunutpalkka'] = benefitbasis/12
                 p[alku+'saa_ansiopaivarahaa'] = 1
                 p[alku+'tyottomyyden_kesto'] = 12*21.5*(used_unemp_benefit-self.timestep)
+                p[alku+'ansiokerroin'],p[alku+'omavastuukerroin'] = self.ansiopaivaraha_jaksokertoimet(p[alku+'tyottomyyden_kesto'])
                 p[alku+'tyoelake'] = tyoelake/12 # ove
                 p[alku+'osittainenvanhuuselake'] = tyoelake/12 # ove
             else:
@@ -2427,8 +2455,11 @@ class UnemploymentEnv_v12(gym.Env):
                 eroaa = eroamiskarenssi and not p.pinkslip # työstä eroaminen ilman pätevää syytä
                 karenssi = self.karenssi_kesto if eroaa else 0.0
                 p.eroamiskarenssi = eroaa
-                # jäljellä oleva odotusaika, uusi eroamisen karenssi ja (ensimmäisellä kerralla) odotusaika kulkevat rinnakkain
-                p.karenssia_jaljella = max(p.karenssia_jaljella,karenssi,self.comp_tmtuki_odotusaika(p.humancapital,p.is_spouse))
+                if tehto: # työssäoloehto täyttyy (peruspäiväraha ilman kassaa): ei odotusaikaa, jäljellä oleva raukeaa
+                    p.karenssia_jaljella = karenssi
+                else:
+                    # jäljellä oleva odotusaika, uusi eroamisen karenssi ja (ensimmäisellä kerralla) odotusaika kulkevat rinnakkain
+                    p.karenssia_jaljella = max(p.karenssia_jaljella,karenssi,self.comp_tmtuki_odotusaika(p.humancapital,p.is_spouse))
 
             #time_in_state=0
             p.paid_wage=0
@@ -2767,7 +2798,7 @@ class UnemploymentEnv_v12(gym.Env):
         else:
             state = self.rng_choice(np.array([13,0,1,10,3,11,12],dtype=int),self.rates.get_immigrant_initial_weights_v12(age))
             if state in {0,13}:
-                self.move_to_unemp(p, age, has_spouse)
+                self.move_to_unemp(p, age, has_spouse, eroamiskarenssi=False) # maahanmuuttaja: ei työtä, josta erota
             elif state == 1:
                 self.move_to_fulltime(p, age)
             elif state == 10:
@@ -2893,14 +2924,17 @@ class UnemploymentEnv_v12(gym.Env):
                         action = 3
                     else:
                         action = 0
-            elif (action == 3 or (action==2 and age < self.min_retirementage) or action == 4):
+            elif action in {3,4}: # toiminto 2 ei vie työhön (kotihoidontuki, pysyy, OVE tai eläke) -> ei työllistymisarvontaa
                 if not self.under_unemp_pt_reemp_rate(intage,p.g,p.tyoura,sattuma[7]): #sattuma[7]>self.unemp_reemp_pt_prob[intage,g]:
                     action = 0
+
+        if action == 2 and age < self.min_retirementage and children_under3 < 1 and (not p.ove_paid) and age >= self.min_ove_age:
+            self.move_to_ove(p, age) # OVE työttömänä; henkilö pysyy tilassaan (alla)
 
         if age >= self.max_unemploymentbenefitage:
             # karttuma vanhan palkan mukaan myös tässä
             self.move_to_retirement(p, age, p.unemp_after_ra, all_acc=True, scale_acc=True, has_spouse=has_spouse)
-        elif action == 0:# or action == 5:
+        elif action == 0 or (action == 2 and age < self.min_retirementage and children_under3 <1):
             p.empstate = 0 # unchanged
 
             if self.porrasta_toe:
@@ -2936,8 +2970,7 @@ class UnemploymentEnv_v12(gym.Env):
                 self.move_to_retirement(p, age, p.unemp_after_ra, scale_acc=True, has_spouse=has_spouse)
             elif children_under3>0:
                 self.move_to_kht(p, age)
-            else:
-                self.move_to_parttime(p, age)
+            # else stay
         elif action == 4: # osatyö 50% + ve
             if age >= self.min_retirementage: # ve
                 self.move_to_oa_parttime(p, p.wage, age, p.unemp_after_ra, scale_acc=True, has_spouse=has_spouse)
@@ -2964,13 +2997,16 @@ class UnemploymentEnv_v12(gym.Env):
                         action = 3
                     else:
                         action = 0
-            elif (action == 3 or (action==2 and age < self.min_retirementage) or action == 4):
+            elif action in {3,4}: # toiminto 2 ei vie työhön (kotihoidontuki, pysyy, OVE tai eläke) -> ei työllistymisarvontaa
                 if not self.under_unemp_pt_reemp_rate(intage,p.g,p.tyoura,sattuma[7]): #sattuma[7]>self.unemp_reemp_pt_prob[intage,g]:
                     action = 0
 
+        if action == 2 and age < self.min_retirementage and children_under3 < 1 and (not p.ove_paid) and age >= self.min_ove_age:
+            self.move_to_ove(p, age) # OVE työttömänä; henkilö pysyy tilassaan (alla)
+
         if age >= self.max_unemploymentbenefitage:
             self.move_to_retirement(p, age, p.unemp_after_ra, all_acc=True, scale_acc=True, has_spouse=has_spouse)
-        elif action == 0:# or action == 5:
+        elif action == 0 or (action == 2 and age < self.min_retirementage and children_under3 <1):
             p.empstate = 13 # unchanged
 
             #if action == 5 and (not ove_paid) and (age >= self.min_ove_age):
@@ -2990,17 +3026,7 @@ class UnemploymentEnv_v12(gym.Env):
                 self.move_to_retirement(p, age, p.unemp_after_ra, scale_acc=True, has_spouse=has_spouse)
             elif children_under3>0:
                 self.move_to_kht(p, age)
-            else: # move to ove, do no change state
-                if (not p.ove_paid) and (age >= self.min_ove_age):
-                    self.move_to_ove(p, age)
-
-                p.tyoelake_maksussa=p.tyoelake_maksussa*self.elakeindeksi
-
-                if age >= self.min_retirementage:
-                    p.unemp_after_ra += self.timestep
-
-                #employment_status,pension,tyoelake,paid_wage,time_in_state,tyoura,pinkslip,basis_wage=\
-                #    self.move_to_parttime(raw_wage,pt_action,pension,tyoelake,age,tyoura,time_in_state)
+            # else stay
         elif action == 4: # osatyö 50% + ve
             if age >= self.min_retirementage: # ve
                 self.move_to_oa_parttime(p, p.wage, age, p.unemp_after_ra, scale_acc=True, has_spouse=has_spouse)
@@ -3027,7 +3053,7 @@ class UnemploymentEnv_v12(gym.Env):
                         action = 3
                     else:
                         action = 0
-            elif (action == 3 or (action==2 and age < self.min_retirementage) or action == 4):
+            elif action in {3,4}: # toiminto 2 ei vie työhön (kotihoidontuki, pysyy, OVE tai eläke) -> ei työllistymisarvontaa
                 if not self.under_unemp_pt_reemp_rate(intage,p.g,p.tyoura,sattuma[7]): #sattuma[7]>self.unemp_reemp_pt_prob[intage,g]:
                     action = 0
 
@@ -3045,7 +3071,7 @@ class UnemploymentEnv_v12(gym.Env):
         elif action == 3:
             self.move_to_parttime(p, age)
         elif action==2:
-            if age >= self.min_retirementage_putki:
+            if age >= min(self.min_retirementage_putki,self.min_retirementage): # lisäpäivien eläkeikä tai alin vanhuuseläkeikä
                 if age < self.min_retirementage:
                     self.move_to_retirement(p, age, p.unemp_after_ra, all_acc=True, scale_acc=False, has_spouse=has_spouse)
                 else:
@@ -3104,12 +3130,8 @@ class UnemploymentEnv_v12(gym.Env):
         #if action == 3: # or (action == 4 and age < self.min_ove_age):
         #    if sattuma[7]>self.fulltime_pt_prob and self.randomness:
         #        action = 0
-        if action == 0: # or action == 5:
+        if action == 0 or (action == 4 and age < self.min_retirementage and children_under3 < 1):
             p.empstate = 1 # unchanged
-
-            #if action == 5 and (not ove_paid) and (age>self.min_ove_age):
-            #    pension,tyoelake,ove_paid = self.move_to_ove(employment_status,pension,tyoelake,ove_paid,age,unemp_after_ra)
-
             p.tyoelake_maksussa = p.tyoelake_maksussa*self.elakeindeksi
             p.tyoura += self.timestep
         elif action == 1: # työttömäksi
@@ -3119,21 +3141,18 @@ class UnemploymentEnv_v12(gym.Env):
         elif action==2:
             if age >= self.min_retirementage:
                 self.move_to_retirement(p, age, p.unemp_after_ra, has_spouse=has_spouse, all_acc=True, scale_acc=True)
-            elif children_under3>0:
-                self.move_to_kht(p, age)
-            else:
-                self.move_to_unemp(p, age, bool(has_spouse), tulee_tyosta=True)
-        elif action == 4: # ve / ove
-            if age >= self.min_retirementage:
-                self.move_to_oa_fulltime(p, p.wage, age, p.unemp_after_ra, scale_acc=True, has_spouse=has_spouse)
             else:
                 if (not p.ove_paid) and (age >= self.min_ove_age):
                     self.move_to_ove(p, age)
 
                 p.empstate = 1 # unchanged
-
-                p.tyoelake_maksussa=p.tyoelake_maksussa*self.elakeindeksi
+                p.tyoelake_maksussa = p.tyoelake_maksussa*self.elakeindeksi
                 p.tyoura += self.timestep
+        elif action == 4: # ve / ove
+            if age >= self.min_retirementage:
+                self.move_to_oa_fulltime(p, p.wage, age, p.unemp_after_ra, scale_acc=True, has_spouse=has_spouse)
+            elif children_under3>0:
+                self.move_to_kht(p, age)
         elif action == 11: # tk
             self.move_to_disab(p, age, has_spouse, children_under18)
         else:
@@ -3216,6 +3235,8 @@ class UnemploymentEnv_v12(gym.Env):
         Vapaan päättyessä työsuhteessa oleva (p.tyosuhde) voi palata suoraan työhön. Ilman työsuhdetta
         työllistyminen onnistuu työttömien työllistymistodennäköisyydellä (unemp_limit_reemp), muuten
         henkilö siirtyy työttömäksi ilman karenssia.
+        Toiminnot vapaan päättyessä: 0 ja 1 kokoaikatyöhön (työsuhteessa omaan työhön, muuten työnhaku),
+        2 työttömäksi (työsuhteesta eroaminen: karenssi), 3 kotihoidontuelle, 4 osa-aikatyöhön.
         '''
         #exit_prb=np.random.uniform(0,80_000)
         #p.karenssia_jaljella=0
@@ -3223,7 +3244,12 @@ class UnemploymentEnv_v12(gym.Env):
             if p.tis >= self.aitiysvapaa_kesto and sattuma[7] < self.nainen_jatkaa_kotihoidontuelle:
                 action = 3
 
-            # ei työpaikkaa, johon palata -> työllistyminen kuten työttömällä; jos ei onnistu, työttömäksi
+            # toiminto 0 vapaan päättyessä kuten kotihoidontuella: työsuhteessa paluu omaan työhön kokoaikaisesti,
+            # ilman työsuhdetta työnhaku (kokoaikatyö -> osa-aikatyö -> työttömäksi, arvonta alla)
+            if action == 0:
+                action = 1
+
+            # ei työpaikkaa, johon palata -> työllistyminen kuten työttömällä; jos ei onnistu, työttömäksi (action 0)
             ei_tyosuhdetta = not p.tyosuhde
             if ei_tyosuhdetta and self.unemp_limit_reemp and self.randomness:
                 if action == 1:
@@ -3237,11 +3263,11 @@ class UnemploymentEnv_v12(gym.Env):
             p.until_student = self.comp_time_to_study(5,age,p.g)
 
             p.pinkslip = False # karenssi, jos eroaa
-            if action == 0:
+            if action in (0,2): # 0: työnhaku ei onnistunut, 2: työttömäksi (työsuhteesta eroaminen)
                 self.move_to_unemp(p, age, has_spouse, eroamiskarenssi=not ei_tyosuhdetta) # ei työpaikkaa, josta erota -> ei eroamisen karenssia
             elif action == 1: #
                 self.move_to_fulltime(p, age)
-            elif action in (2,3): #
+            elif action == 3: #
                 self.move_to_kht(p, age)
             elif action == 4:
                 self.move_to_parttime(p, age)
@@ -3259,6 +3285,7 @@ class UnemploymentEnv_v12(gym.Env):
         '''
         Pysy tilassa isyysvapaa (6). Vapaan päättyessä työsuhteessa oleva voi palata suoraan työhön;
         ilman työsuhdetta työllistyminen kuten äitiysvapaalla (työttömien todennäköisyydet, ei karenssia).
+        Toiminnot vapaan päättyessä kuten äitiysvapaalla (stay_motherleave).
         '''
         #p.karenssia_jaljella=0
         if p.tis >= self.isyysvapaa_kesto:
@@ -3268,7 +3295,12 @@ class UnemploymentEnv_v12(gym.Env):
             if sattuma[7]<self.mies_jatkaa_kotihoidontuelle:
                 action = 3
 
-            # ei työpaikkaa, johon palata -> työllistyminen kuten työttömällä; jos ei onnistu, työttömäksi
+            # toiminto 0 vapaan päättyessä kuten kotihoidontuella: työsuhteessa paluu omaan työhön kokoaikaisesti,
+            # ilman työsuhdetta työnhaku (kokoaikatyö -> osa-aikatyö -> työttömäksi, arvonta alla)
+            if action == 0:
+                action = 1
+
+            # ei työpaikkaa, johon palata -> työllistyminen kuten työttömällä; jos ei onnistu, työttömäksi (action 0)
             ei_tyosuhdetta = not p.tyosuhde
             if ei_tyosuhdetta and self.unemp_limit_reemp and self.randomness:
                 if action == 1:
@@ -3279,12 +3311,12 @@ class UnemploymentEnv_v12(gym.Env):
                         action = 0
 
             p.pinkslip = False # karenssi, jos eroaa
-            if action == 0:
+            if action in (0,2): # 0: työnhaku ei onnistunut, 2: työttömäksi (työsuhteesta eroaminen)
                 self.move_to_unemp(p, age, bool(has_spouse), eroamiskarenssi=not ei_tyosuhdetta) # ei työpaikkaa, josta erota -> ei eroamisen karenssia
             elif action == 1: #
                 # ei vaikutusta palkkaan
                 self.move_to_fulltime(p, age)
-            elif action in (2,3): #
+            elif action == 3: #
                 self.move_to_kht(p, age)
             elif action == 4:
                 self.move_to_parttime(p, age)
@@ -3304,23 +3336,20 @@ class UnemploymentEnv_v12(gym.Env):
         Työsuhteessa oleva (hoitovapaa) palaa suoraan työhön. Ilman työsuhdetta työllistyminen onnistuu
         työttömien työllistymistodennäköisyydellä, muuten henkilö siirtyy työttömäksi ilman karenssia.
         Työttömäksi jääminen työsuhteesta on työstä eroamista (karenssi).
+
+        Kun kotihoidontuki päättyy (yli kht_kesto tai ei alle 3-vuotiaita) ja henkilö yrittää jäädä tuelle
+        (toiminto 0), siirtymä määräytyy työsuhteen (tilavektorin tyosuhde) mukaan: työsuhteessa oleva palaa
+        omaan työhönsä kokoaikatyöhön, ilman työsuhdetta hakee kokoaikatyötä, sitten osa-aikatyötä työttömien
+        todennäköisyyksillä, ja muuten jää työttömäksi. Osa-aikatyöhön paluun voi valita toiminnolla 3.
         '''
 
         # karenssi ei kulu kotihoidontuella
         #p.karenssia_jaljella = max(0,p.karenssia_jaljella-self.timestep)
 
-        if (action == 0) and (p.tis>self.kht_kesto or children_under3<1) and not self.perustulo: # jos etuus loppuu ja yritys jäädä etuudelle, siirtymä satunnaisesti
-            if self.randomness:
-                s=sattuma[5] #np.random.uniform()
-            else:
-                s=0
-
-            if s < 0.20: # työttömäksi
-                action = 1
-            elif s < 0.40: # töihin
-                action = 2
-            else: # osa-aikatöihin
-                action = 3
+        if (action == 0) and (p.tis>self.kht_kesto or children_under3<1) and not self.perustulo: # etuus loppuu, yritys jäädä etuudelle
+            # työsuhteessa: hoitovapaalta omaan työhön kokoaikaisesti; ilman työsuhdetta työnhaku:
+            # kokoaikatyö -> osa-aikatyö -> työttömäksi (arvonta alla)
+            action = 2
 
         ei_tyosuhdetta = not p.tyosuhde
         pakotettu = False # työllistyminen ei onnistunut -> työttömäksi ilman karenssia
@@ -3394,9 +3423,9 @@ class UnemploymentEnv_v12(gym.Env):
                     if children_under3>0:
                         self.move_to_kht(p, age)
                     else:
-                        self.move_to_unemp(p, age, bool(has_spouse), estäväetuus=True)
+                        self.move_to_unemp(p, age, bool(has_spouse), estäväetuus=True, eroamiskarenssi=False) # opiskelija: ei työtä, josta erota
                 elif action == 2:
-                    self.move_to_unemp(p, age, bool(has_spouse), estäväetuus=True)
+                    self.move_to_unemp(p, age, bool(has_spouse), estäväetuus=True, eroamiskarenssi=False)
                 elif action in (3,4,5):
                     self.move_to_parttime(p, age)
                 elif action == 11: # tk
@@ -3491,33 +3520,29 @@ class UnemploymentEnv_v12(gym.Env):
             if sattuma[7]>self.parttime_fullemp_prob[intage,p.g] and self.randomness:
                 action = 0
 
-        if action == 0: 
+        if action == 0 or (action == 4 and age < self.min_retirementage and children_under3 < 1):
             p.empstate = 10 # unchanged
             p.tyoura += self.timestep
-
             p.tyoelake_maksussa=p.tyoelake_maksussa*self.elakeindeksi
         elif action == 1: # työttömäksi
             self.move_to_unemp(p, age, bool(has_spouse), tulee_tyosta=True)
-        elif action==3:
+        elif action == 3:
             self.move_to_fulltime(p, age)
-        elif action==2:
+        elif action == 2:
             if age >= self.min_retirementage:
                 self.move_to_retirement(p, age, p.unemp_after_ra, all_acc=True, scale_acc=True, has_spouse=has_spouse)
-            elif children_under3>0:
-                self.move_to_kht(p, age)
-            else:
-                self.move_to_unemp(p, age, bool(has_spouse), tulee_tyosta=True)
-        elif action==4: # move to oa_work or ove_paid
-            if age >= self.min_retirementage:
-                self.move_to_oa_parttime(p, p.wage, age, p.unemp_after_ra, scale_acc=True, has_spouse=has_spouse)
             else:
                 if (not p.ove_paid) and (age >= self.min_ove_age):
                     self.move_to_ove(p, age)
 
                 p.empstate = 10 # unchanged
                 p.tyoura += self.timestep
-
                 p.tyoelake_maksussa = p.tyoelake_maksussa*self.elakeindeksi
+        elif action == 4: # move to oa_work or kht, depending on age and children
+            if age >= self.min_retirementage:
+                self.move_to_oa_parttime(p, p.wage, age, p.unemp_after_ra, scale_acc=True, has_spouse=has_spouse)
+            elif children_under3>0:
+                self.move_to_kht(p, age)
         elif action == 11: # tk
             self.move_to_disab(p, age, has_spouse, children_under18)
         else:
@@ -3533,7 +3558,6 @@ class UnemploymentEnv_v12(gym.Env):
 
         if age >= 75: #self.max_retirementage:
             self.move_to_retirement(p, age, p.unemp_after_ra, all_acc=True, scale_acc=True, has_spouse=has_spouse)
-        #elif sattuma[5] >= self.outsider_outrate[intage,g]:
         elif action == 11 and age < self.min_retirementage: # tk-ajastin laukesi: sairauspäivärahalle heti, ei vasta jakson päättyessä
             p.until_outsider = self.comp_time_to_outsider(0,age,p.g,has_spouse,prefnoise=p.prefnoise)
             p.until_student = self.comp_time_to_study(0,age,p.g)
@@ -3560,19 +3584,18 @@ class UnemploymentEnv_v12(gym.Env):
                 if age < self.min_retirementage - 1.0:
                     self.move_to_fulltime(p, age)
                 else:
-                        self.move_to_retirement(p, age, p.unemp_after_ra, all_acc=True, scale_acc=True, has_spouse=has_spouse, early=True)
+                    self.move_to_retirement(p, age, p.unemp_after_ra, all_acc=True, scale_acc=True, has_spouse=has_spouse, early=True)
             elif action == 3:
                 if children_under3>0:
                     self.move_to_kht(p, age)
                 else:
                     if age < self.min_retirementage: 
-                        self.move_to_unemp(p, age, has_spouse)
+                        self.move_to_unemp(p, age, has_spouse, eroamiskarenssi=False) # työvoiman ulkopuolelta: ei työtä, josta erota
                     else:
                         self.move_to_retirement(p, age, p.unemp_after_ra, all_acc=True, scale_acc=True, has_spouse=has_spouse, early=True)
             elif action == 2: #
                 if age < self.min_retirementage: 
-                    p.pinkslip = True  # ei karenssia
-                    self.move_to_unemp(p, age, has_spouse)
+                    self.move_to_unemp(p, age, has_spouse, eroamiskarenssi=False) # kuten toiminto 3 ilman lapsia
                 else:
                     self.move_to_retirement(p, age, p.unemp_after_ra, all_acc=True, scale_acc=True, has_spouse=has_spouse, early=True)
             elif action in (4,5): #
@@ -5995,7 +6018,7 @@ class UnemploymentEnv_v12(gym.Env):
             self.infostate = Infostate_v12(self.n_time,self.min_age,self.timestep)
         self.infostate.reset()
         self.infostate.set_params(max_toe=self.max_toe,min_toewage=self.min_toewage,min_halftoewage=self.min_halftoewage,
-            include_halftoe=self.include_halftoe,ansiopvraha_toe=self.ansiopvraha_toe,disabbasis_tmtuki=self.disabbasis_tmtuki,
+            include_halftoe=self.include_halftoe,halftoe_nykytila=self.year>=2024,ansiopvraha_toe=self.ansiopvraha_toe,disabbasis_tmtuki=self.disabbasis_tmtuki,
             minage_500=self.minage_500,tyohistoria_vaatimus500=self.tyohistoria_vaatimus500,porrasta_toe=self.porrasta_toe,
             randomness=self.randomness,kassanjasenyys_joinrate=getattr(self,'kassanjasenyys_joinrate',None))
 

@@ -82,6 +82,7 @@ class Infostate_v12():
         self.min_toewage: float = 0.0
         self.min_halftoewage: float = 0.0
         self.include_halftoe: bool = True
+        self.halftoe_nykytila: bool = False
         self.ansiopvraha_toe: float = 0.5
         self.disabbasis_tmtuki: float = 0.0
         self.minage_500: float = 58
@@ -99,14 +100,16 @@ class Infostate_v12():
     def set_params(self, max_toe: float, min_toewage: float, min_halftoewage: float, include_halftoe: bool,
                    ansiopvraha_toe: float, disabbasis_tmtuki: float, minage_500: float,
                    tyohistoria_vaatimus500: float, porrasta_toe: bool, randomness: bool,
-                   kassanjasenyys_joinrate: Optional[np.ndarray] = None) -> None:
+                   kassanjasenyys_joinrate: Optional[np.ndarray] = None, halftoe_nykytila: bool = False) -> None:
         '''
         Asettaa työssäoloehdon ja kassanjäsenyyden parametrit ympäristöltä.
+        halftoe_nykytila: puolikkaat työssäoloehtokuukaudet myös nykytilan laskennassa (2024-: palkka 465-929 €/kk).
         '''
         self.max_toe = max_toe
         self.min_toewage = min_toewage
         self.min_halftoewage = min_halftoewage
         self.include_halftoe = include_halftoe
+        self.halftoe_nykytila = halftoe_nykytila
         self.ansiopvraha_toe = ansiopvraha_toe
         self.disabbasis_tmtuki = disabbasis_tmtuki
         self.minage_500 = minage_500
@@ -311,10 +314,10 @@ class Infostate_v12():
             if lstate not in RET_STATES:
                 if lstate in TOE_ACCEPTED_STATES:
                     # onko ollut riittävä toe ansiosidonnaiseen (ei: onko päiviä jäljellä)
-                    toes, wage = self._toe_backwards(p, 0, half=False)
+                    toes, wage = self._toe_backwards(p, 0, half=self.halftoe_nykytila)
                 else:
                     # onko toe täyttynyt viimeisimmän ansiosidonnaisen alkamisen jälkeen
-                    toes, wage = self._toe_backwards(p, p.enimmaisaika, half=False)
+                    toes, wage = self._toe_backwards(p, p.enimmaisaika, half=self.halftoe_nykytila)
                 if toes >= self.ansiopvraha_toe and toes > 0:
                     wage = wage/toes
                 else:
