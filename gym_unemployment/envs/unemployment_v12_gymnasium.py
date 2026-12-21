@@ -4827,7 +4827,7 @@ class UnemploymentEnv_v12(gym.Env):
         # miesten utiliteetti-parametrit
         if True:
             self.men_mu_scale_kokoaika_before = 0.050 # how much penalty is associated with work increase with age after mu_age
-            self.men_mu_scale_kokoaika_after = 0.060 # how much penalty is associated with work increase with age after mu_age
+            self.men_mu_scale_kokoaika_after = 0.080 # how much penalty is associated with work increase with age after mu_age
             self.men_mu_age  =  self.min_retirementage - 3.0
         else:
             self.men_mu_scale_kokoaika_before = self.workfactor_m * 0.040 # how much penalty is associated with work increase with age after mu_age
