@@ -445,9 +445,9 @@ class UnemploymentEnv_v12(gym.Env):
         self.include_takuuelake:bool=True
         # Preferenssit ovat lähes pysyviä: rho=0.99/Q (~0.96/v, puoliintumisaika ~17 v).
         # Innovaation hajonta valitaan niin, että stationäärinen hajonta = alkuhajonta: std = ini_std*sqrt(1-rho^2)
-        self.preferencenoise_men_ini_std:float=0.3
+        self.preferencenoise_men_ini_std:float=0.15 # aiemmin 0.3, joka tuotti liikaa osa-aikatyötä
         self.preferencenoise_men_rho:float=0.99 # per Q
-        self.preferencenoise_men_std:float=self.preferencenoise_men_ini_std*math.sqrt(1.0-self.preferencenoise_men_rho**2) # per Q, ~0.042
+        self.preferencenoise_men_std:float=self.preferencenoise_men_ini_std*math.sqrt(1.0-self.preferencenoise_men_rho**2) # per Q, ~0.021
         self.preferencenoise_women_ini_std:float=0.2
         self.preferencenoise_women_rho:float=0.99 # per Q
         self.preferencenoise_women_std:float=self.preferencenoise_women_ini_std*math.sqrt(1.0-self.preferencenoise_women_rho**2) # per Q, ~0.028
@@ -463,8 +463,8 @@ class UnemploymentEnv_v12(gym.Env):
         # olevien osuus kasvaa ennen eläkeikää tilastoon nähden liian suureksi
         self.sv_onset_factor_63_65: float=0.5
         # tk-alkavuuden tasokerroin (miehet, naiset); toteutuva tk-virta = dfactor*tk_factor*tk in (rates.get_eff_disab_rate_v11, shift_half)
-        # kalibroitu 2025 (24 000 hlön simulointi): miehet 59-62 v osuu dataan kertoimella 1,0, naiset 55-63 v 3-5 % yli -> 0,96
-        self.tk_factor: tuple=(1.0,0.96)
+        # kalibroitu 22.12.2026: tk-osuus 55-62 v vastaa dataa keskimäärin 2018-2026 korjatulla riskiväestöllä (tk in, 22.12.2026)
+        self.tk_factor: tuple=(0.96,0.93)
 
         self.additional_income_tax=0
         self.additional_income_tax_high=0
@@ -527,18 +527,24 @@ class UnemploymentEnv_v12(gym.Env):
                 self.min_toewage=844*12*self.salaryinflationfactor/self.salaryinflation[2019-2018]/2 # vuoden 2019 luku tilanteessa, jossa ei tessiä
                 self.min_halftoewage=422*12*self.salaryinflationfactor/self.salaryinflation[2019-2018]/2 # vuoden 2019 luku tilanteessa, jossa ei tessiä
             else:
-                # 2024-: kalenterikuukausi, jona palkka >= 930 € (puolikas 465-929 €); euromäärää ei ole indeksoitu 2024-2026
+                # 2024-: kalenterikuukausi, jona palkka >= 930 € (puolikas 465-929 €); euromäärää ei ole indeksoitu 2024-2027
                 self.min_toewage=930*12
                 self.min_halftoewage=465*12
+                if self.year==2028: # indeksijäädytys päättyy 31.12.2027 (laki 1296/2023), KEL-indeksin ennuste 1983 -> 2023
+                    self.min_toewage*=2023/1983
+                    self.min_halftoewage*=2023/1983
         else:
             self.max_toe=28/12
             if self.year < 2024:
                 self.min_toewage=1211*12*self.salaryinflationfactor/self.salaryinflation[2019-2018]/2 # vuoden 2019 luku tilanteessa, jossa ei tessiä
                 self.min_halftoewage=800*12*self.salaryinflationfactor/self.salaryinflation[2019-2018]/2 # vuoden 2019 luku tilanteessa, jossa ei tessiä
             else:
-                # 2024-: kalenterikuukausi, jona palkka >= 930 € (puolikas 465-929 €); euromäärää ei ole indeksoitu 2024-2026
+                # 2024-: kalenterikuukausi, jona palkka >= 930 € (puolikas 465-929 €); euromäärää ei ole indeksoitu 2024-2027
                 self.min_toewage=930*12
                 self.min_halftoewage=465*12
+                if self.year==2028: # indeksijäädytys päättyy 31.12.2027 (laki 1296/2023), KEL-indeksin ennuste 1983 -> 2023
+                    self.min_toewage*=2023/1983
+                    self.min_halftoewage*=2023/1983
 
         self.setup_unempdays_left(porrastus = self.porrasta_toe)
 
@@ -621,6 +627,11 @@ class UnemploymentEnv_v12(gym.Env):
             self.min_retirementage=65
             self.max_retirementage=70
             self.min_ove_age=62
+        elif year==2028: # 1963 syntyneet täyttävät 65 v; 1966 syntyneiden ove-ikärajan ennuste 62 v 1 kk (ETK) -> 62 v
+            self.min_retirementage_putki=65.0
+            self.min_retirementage=65
+            self.max_retirementage=70
+            self.min_ove_age=62
         else:
             raise NotImplementedError('retirement_age')
 
@@ -697,9 +708,11 @@ class UnemploymentEnv_v12(gym.Env):
         elif self.year==2025:
             self.elinaikakerroin=0.94392 # tämä on paljon suurempi, jos eläkeikä > oletus
         elif self.year==2026:
-            self.elinaikakerroin=0.94092
+            self.elinaikakerroin=0.94643 # vahvistettu 2026
         elif self.year==2027:
-            self.elinaikakerroin=0.93792
+            self.elinaikakerroin=0.94453 # vahvistettu 2027 (ETK/STM)
+        elif self.year==2028:
+            self.elinaikakerroin=0.945 # ETK:n ennuste 6.11.2026, päivitä vahvistettuun
         else:
             print('unknown year',self.year)
 
@@ -733,7 +746,7 @@ class UnemploymentEnv_v12(gym.Env):
             self.group_weights_by_background = {False: self.group_weights, True: self.group_weights}
             self.spouse_draw_by_background = {False: self.spouse_draw, True: self.spouse_draw}
         if self.include_emigration:
-            # maahan-, maasta- ja paluumuutto kalibroitu niin, että ulkomaalaistaustaisten osuus iän mukaan vastaa vuotta 2024
+            # maahan-, maasta- ja paluumuutto kalibroitu niin, että ulkomaalaistaustaisten osuus iän mukaan vastaa simulointivuotta
             mig = self.rates.get_migration_v12()
             self.immigration_share = mig['immigration_share']
             self.immigration_ages,self.immigration_probs = mig['arrival_ages'],mig['arrival_probs']
@@ -4794,8 +4807,8 @@ class UnemploymentEnv_v12(gym.Env):
         '''
         Hyötyfunktion parametrit: työn haitat (kappa) sukupuolittain, palkka-alennusten nopeudet ja tilojen kappa-termit.
         '''
-        self.workfactor_m = 1.08 # 45
-        self.workfactor_w = 1.03 # 23
+        self.workfactor_m = 1.25 # 45
+        self.workfactor_w = 1.15 # 23
 
         self.max_reduction_sigma = 0.60
 
@@ -4846,7 +4859,7 @@ class UnemploymentEnv_v12(gym.Env):
         self.men_kappa_pinkslip_middle = -0.150
         self.men_kappa_pinkslip_elderly = -0.075
         self.men_kappa_pinkslip_putki = -0.300 # penalty siitä että jää suoraan työttömyydestä eläkkeelle
-        self.men_kappa_param =  self.workfactor_m * np.array([-0.260, -0.300, -0.350, -0.570, -0.690, -1.000 ]) # np.array([-0.410, -0.450, -0.470, -0.500, -0.590, -1.650 ]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
+        self.men_kappa_param =  self.workfactor_m * np.array([-0.220, -0.300, -0.400, -0.570, -0.700, -0.850 ]) # np.array([-0.410, -0.450, -0.470, -0.500, -0.590, -1.650 ]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
         self.men_kappa_breadwinner = 0.90 * self.men_kappa_param
         self.men_student_kappa_param = np.array([0.0, 0.0, 0.0, -100.0, -100.0, -100.0]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
 
@@ -4860,8 +4873,8 @@ class UnemploymentEnv_v12(gym.Env):
             self.women_mu_scale_kokoaika_after = self.workfactor_w * 0.030  # how much penalty is associated with work increase with age after mu_age
             self.women_mu_age  =  self.min_retirementage - 10.0 
 
-        self.women_kappa_hoitovapaa = 0.150
-        self.women_kappa_under_3y = 0.080
+        self.women_kappa_hoitovapaa = 0.100
+        self.women_kappa_under_3y = 0.060
         self.women_kappa_under_3y_single = 0.250
         self.women_kappa_under_7y = 0.020
         self.women_kappa_under_7y_single = 0.100
@@ -4871,8 +4884,8 @@ class UnemploymentEnv_v12(gym.Env):
         self.women_kappa_pinkslip_young_tmtuki = -0.250 # kuvaa sitä, että toimeentulotuessa huomioidaan varat (joita ei ole mallissa)
         self.women_kappa_pinkslip_middle = -0.090
         self.women_kappa_pinkslip_elderly = -0.050
-        self.women_kappa_pinkslip_putki = -0.150 # penalty siitä että jää suoraan työttömyydestä eläkkeelle
-        self.women_kappa_param = self.workfactor_w * np.array([-0.250, -0.290, -0.360, -0.540, -0.670, -1.200]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
+        self.women_kappa_pinkslip_putki = -0.130 # penalty siitä että jää suoraan työttömyydestä eläkkeelle
+        self.women_kappa_param = self.workfactor_w * np.array([-0.180, -0.260, -0.400, -0.570, -0.700, -0.870]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
         self.women_kappa_breadwinner = 0.95 * self.women_kappa_param
         self.women_student_kappa_param = np.array([0.0, 0.0, 0.0, -100.0, -100.0, -100.0]) # osa-aika 8h, 16h, 24h, kokoaika 32h, 40h, 48h
 

@@ -13,6 +13,9 @@ OUTSIDER_TAVALLISET; muut poistumat (opiskelijaksi, vanhempainvapaalle, sairausp
 työkyvyttömyyteen) ovat kilpailevia riskejä, jotka intensiteetit_v12.outsidermalli vähentää ulosvirrasta
 (sarakkeet miehet_outsider, naiset_outsider).
 
+Ulkomailta suoraan työvoiman ulkopuolelle saapuvat mitataan funktiolla arvioi_saapuvat ja tallennetaan vuosittain
+välilehdelle "mallin_saapuvat" (tallenna_saapuvat); outsidermalli vähentää ne tarvittavasta sisäänvirrasta.
+
 Käyttö: python mallin_poistumat.py tulokset [vuosi]
   esim. python mallin_poistumat.py ~/Github/fitting/v12/results/results_2025_combined 2025
 Kirjoittaa välilehden "mallin_poistumat" tiedostoon intensiteettidata.xlsx.
@@ -79,6 +82,76 @@ def arvioi(popempstate: np.ndarray, group: np.ndarray, timestep: float = 0.25) -
         tulos[nimi + '_outsider'] = 1 - (1 - q) ** (1 / timestep)
         tulos[nimi + '_outsider_altistus'] = alt * timestep
     return pd.DataFrame(tulos)
+
+
+def arvioi_saapuvat(popempstate: np.ndarray, group: np.ndarray, timestep: float = 0.25) -> dict:
+    '''
+    Ulkomailta suoraan työvoiman ulkopuolelle saapuvien (maahanmuuttajat ja paluumuuttajat) vaikutus outsider-osuuteen
+    vuodessa iän ja sukupuolen mukaan: (A11 - G*(A - E))/N, missä A11 = saapuvat tilaan 11, A = kaikki saapuvat,
+    E = maastamuuttavat, G = outsider-osuus ja N = Suomessa asuvat. Outsiderien oma maastamuutto on jo arvioi-funktion
+    muissa poistumissa. Ennen saapumista maahanmuuttaja on väestötaulukossa tilassa 15, ulkomailla oleva tilassa 18.
+    '''
+    S = np.asarray(popempstate)
+    cur, nxt = S[:-1], S[1:]
+    asuu = ~np.isin(cur, (15, 18))
+    saapuu = ~asuu & ~np.isin(nxt, (15, 18))
+    lahtee = asuu & (nxt == 18)
+    ikavuosi = np.floor(MIN_AGE + np.arange(S.shape[0] - 1) * timestep + 1e-9).astype(int)
+    tulos = {}
+    for nimi, gs in (('miehet', (0, 1, 2)), ('naiset', (3, 4, 5))):
+        sel = np.isin(group, gs)
+        lkm = lambda X: np.array([np.sum(X[ikavuosi == a][:, sel]) for a in range(MIN_AGE, MAX_AGE + 1)], float)
+        N, A11 = lkm(asuu), lkm(saapuu & (nxt == OUTSIDER))
+        G = tasoita(lkm(cur == OUTSIDER), np.maximum(N, 1.0))
+        tulos[nimi] = tasoita(A11 - G * (lkm(saapuu) - lkm(lahtee)), np.maximum(N, 1.0)) / timestep
+    return tulos
+
+
+def tallenna_saapuvat(tulokset: dict, datafile: str = DATAFILE) -> None:
+    '''Kirjoittaa välilehden mallin_saapuvat: ikä ja sarakkeet "VUOSI SUKUPUOLI". tulokset: {vuosi: arvioi_saapuvat(...)}.'''
+    wb = openpyxl.load_workbook(datafile)
+    if 'mallin_saapuvat' in wb.sheetnames:
+        del wb['mallin_saapuvat']
+    ws = wb.create_sheet('mallin_saapuvat', 3)
+    avaimet = [(v, s) for v in sorted(tulokset) for s in ('miehet', 'naiset')]
+    ws.append(['ikä'] + [f'{v} {s}' for v, s in avaimet])
+    for i, a in enumerate(range(MIN_AGE, MAX_AGE + 1)):
+        ws.append([a] + [float(tulokset[v][s][i]) for v, s in avaimet])
+    wb.save(datafile)
+
+
+def arvioi_saapuvat_opiskelijat(popempstate: np.ndarray, group: np.ndarray, timestep: float = 0.25) -> dict:
+    '''
+    Ulkomailta suoraan opiskelijoiksi saapuvien vaikutus opiskelijaosuuteen vuodessa koulutusryhmittäin (3 x ikä) kuten
+    arvioi_saapuvat: (A12 - F*(A - E))/N, missä F on ryhmän opiskelijaosuus.
+    '''
+    S = np.asarray(popempstate)
+    cur, nxt = S[:-1], S[1:]
+    asuu = ~np.isin(cur, (15, 18))
+    saapuu = ~asuu & ~np.isin(nxt, (15, 18))
+    lahtee = asuu & (nxt == 18)
+    ikavuosi = np.floor(MIN_AGE + np.arange(S.shape[0] - 1) * timestep + 1e-9).astype(int)
+    summat = lambda X: np.array([[np.sum(X[ikavuosi == a][:, np.asarray(group) == g]) for a in range(MIN_AGE, MAX_AGE + 1)]
+                                 for g in range(6)], float)
+    N, A12, A, E, O = (summat(X) for X in (asuu, saapuu & (nxt == STUDENT), saapuu, lahtee, cur == STUDENT))
+    tulos = np.zeros((6, MAX_AGE - MIN_AGE + 1))
+    for g in range(6):
+        F = O[g] / np.maximum(N[g], 1.0)
+        tulos[g] = tasoita(A12[g] - F * (A[g] - E[g]), np.maximum(N[g], 1.0)) / timestep
+    return {'miehet': tulos[:3], 'naiset': tulos[3:]}
+
+
+def tallenna_saapuvat_opiskelijat(tulokset: dict, datafile: str = DATAFILE) -> None:
+    '''Kirjoittaa välilehden mallin_saapuvat_opisk: ikä ja sarakkeet "VUOSI SUKUPUOLI RYHMÄ".'''
+    wb = openpyxl.load_workbook(datafile)
+    if 'mallin_saapuvat_opisk' in wb.sheetnames:
+        del wb['mallin_saapuvat_opisk']
+    ws = wb.create_sheet('mallin_saapuvat_opisk', wb.sheetnames.index('mallin_poistumat') + 1)
+    avaimet = [(v, s, g) for v in sorted(tulokset) for s in ('miehet', 'naiset') for g in range(3)]
+    ws.append(['ikä'] + [f'{v} {s} {g}' for v, s, g in avaimet])
+    for i, a in enumerate(range(MIN_AGE, MAX_AGE + 1)):
+        ws.append([a] + [float(tulokset[v][s][g][i]) for v, s, g in avaimet])
+    wb.save(datafile)
 
 
 def tallenna(df: pd.DataFrame, lahde: str, datafile: str = DATAFILE) -> None:

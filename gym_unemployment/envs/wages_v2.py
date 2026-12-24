@@ -84,9 +84,15 @@ class Wages_v2():
             y0_men = np.array([2359,2874,3381,3807,4182,4498,4811,4833,4698,4584,4252])*ind_men
             y0_women = np.array([2294,2627,3167,3425,3622,3853,4009,3984,3880,3792,3602])*ind_women
             interpol = True
-        elif self.year==2026:
+        elif self.year in (2026,2027,2028):
             ind_men=infl_men[7]*infl_men[8]
             ind_women=infl_women[7]*infl_women[8]
+            if self.year>=2027:
+                ind_men=ind_men*infl_men[9]
+                ind_women=ind_women*infl_women[9]
+            if self.year==2028:
+                ind_men=ind_men*infl_men[10]
+                ind_women=ind_women*infl_women[10]
             x0 = np.array([18,22.5,27.5,32.5,37.5,42.5,47.5,52.5,57.5,62.5,65])
             y0_men = np.array([2359,2874,3381,3807,4182,4498,4811,4833,4698,4584,4252])*ind_men
             y0_women = np.array([2294,2627,3167,3425,3622,3853,4009,3984,3880,3792,3602])*ind_women

@@ -118,10 +118,16 @@ class Wages_v3():
                                  [2365,3035,3268,3561,3723,3882,3986,3967,3929,3925,3714],
                                  [2365,3481,4080,4475,4819,5136,5402,5631,5744,5671,5756]])
             interpol = True
-        elif self.year==2026:
+        elif self.year in (2026,2027,2028):
             # kokoaikaisten palkat, vähintään 90 % työnajasta, joten p.o. väh. 36h
             ind_men=infl_men[8]
             ind_women=infl_women[8]
+            if self.year>=2027:
+                ind_men=ind_men*infl_men[9]
+                ind_women=ind_women*infl_women[9]
+            if self.year==2028:
+                ind_men=ind_men*infl_men[10]
+                ind_women=ind_women*infl_women[10]
             x0 = np.array([18,22.5,27.5,32.5,37.5,42.5,47.5,52.5,57.5,62.5,67.5])
             y0_men = np.array([ [2458,2560,2781,2978,3095,3323,3614,3598,3465,3346,2330],
                                 [2458,3159,3629,4243,4662,5011,5318,5439,5305,5236,4569],
